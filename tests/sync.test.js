@@ -113,3 +113,30 @@ describe('синхронізація', () => {
     expect(await pendingCount()).toBe(2);
   });
 });
+
+describe('Книга рецептів: журнал готування', () => {
+  it('«Немає вдома» стає подією «закінчилось» один раз; журнал зберігається', async () => {
+    const server = fakeServer();
+    const p = await saveProduct({ name: 'Яйця', icon: 'egg', packType: 'tray', packSize: 10, unit: 'pcs', daysPerPack: 14, storage: 'fridge', shelfLifeDays: 28, pantry: false });
+    const log = [{ id: 'c1', at: '2026-12-02T08:00:00.000Z', recipeId: 'a', setId: '', missing: `${p.id},ghost`, used: `${p.id}=110` }];
+    const base = server.fetch;
+    globalThis.fetch = vi.fn(async (url, opts = {}) => {
+      const res = await base(url, opts);
+      if (opts.method === 'POST' || new URL(url).searchParams.get('action') !== 'pull') return res;
+      const body = await res.json();
+      const from = Number(new URL(url).searchParams.get('cooklogFrom') || 0);
+      return { json: async () => ({ ...body, cooklog: log.slice(from), cooklogTotal: log.length }) };
+    });
+    const r = await syncNow(settings);
+    expect(r.pulledCooklog).toBe(1);
+    const { events, cooklog } = await loadAll();
+    const ran = events.filter((e) => e.type === 'ranOut');
+    expect(ran).toEqual([expect.objectContaining({ id: `cook-c1-${p.id}`, productId: p.id, date: '2026-12-02' })]);
+    expect(cooklog).toHaveLength(1);
+    expect(await pendingCount()).toBe(1); // подія піде в таблицю
+    await syncNow(settings);
+    await syncNow(settings);
+    expect((await loadAll()).events.filter((e) => e.type === 'ranOut')).toHaveLength(1);
+    expect(server.events.filter((e) => e.type === 'ranOut')).toHaveLength(1);
+  });
+});

@@ -38,14 +38,15 @@ const nextSeq = () => { let n = Date.now() * 1000; if (n <= lastSeq) n = lastSeq
 
 export async function loadAll() {
   const db = await openKomora();
-  const [products, events, settings] = await Promise.all([
+  const [products, events, settings, cooklog] = await Promise.all([
     db.getAll('products'),
     db.getAll('events'),
     db.get('meta', 'settings'),
+    db.get('meta', 'cooklog'),
   ]);
   const live = products.filter((p) => !p.deleted);
   events.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-  return { products: live, events, settings: { ...DEFAULT_SETTINGS, ...settings } };
+  return { products: live, events, settings: { ...DEFAULT_SETTINGS, ...settings }, cooklog: cooklog || [] };
 }
 
 /** Записує подію і ставить її в чергу на синхронізацію. Повертає подію. */
@@ -59,6 +60,30 @@ export async function addEvent(productId, type, value = null, date = todayISO())
     tx.done,
   ]);
   return event;
+}
+
+/**
+ * «Немає вдома» з Книги рецептів → подія «закінчилось» на день готування.
+ * id події виводиться з запису журналу, тож повторна синхронізація (і таблиця) дублів не дасть.
+ * Подія звичайна: її видно в історії товару і можна скасувати. Повертає кількість нових подій.
+ */
+export async function addCookEvents(log) {
+  const db = await openKomora();
+  const tx = db.transaction(['events', 'outbox', 'products'], 'readwrite');
+  let n = 0;
+  for (const entry of log) {
+    for (const productId of entry.missing) {
+      const id = `cook-${entry.id}-${productId}`;
+      const p = await tx.objectStore('products').get(productId);
+      if (!p || p.deleted || (await tx.objectStore('events').get(id))) continue;
+      const event = { id, productId, date: entry.date, type: 'ranOut', value: null, createdAt: now(), seq: nextSeq() };
+      await tx.objectStore('events').put(event);
+      await tx.objectStore('outbox').add({ kind: 'event', data: event });
+      n++;
+    }
+  }
+  await tx.done;
+  return n;
 }
 
 /** Скасування — це теж подія: журнал лише дописується. */

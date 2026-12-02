@@ -3,7 +3,8 @@ import { migrateIconSet, loadAll, addEvent, undoEvent, saveProduct, deleteProduc
 import { syncNow, ping, resetSyncState } from '../sync.js';
 import { matchIcon, hasIcon } from '../core/icons.js';
 import { legacyMatch } from '../core/icons-legacy.js';
-import { buildWeek, replay, forecast, boughtValue } from '../core/model.js';
+import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
+import { cookUsage } from '../core/cooklog.js';
 import { todayISO, addDays } from '../core/dates.js';
 import { TabBar, Toast } from './components.jsx';
 import { ListScreen } from './ListScreen.jsx';
@@ -55,7 +56,7 @@ export function App() {
       const r = await syncNow(st);
       const meta = await getMeta('syncState');
       setSync({ status: 'ok', error: null, lastSync: meta?.lastSync ?? null, eventsTotal: r?.eventsTotal ?? null });
-      if (r && (r.pulledEvents || r.pulledProducts)) await reload();
+      if (r && (r.pulledEvents || r.pulledProducts || r.pulledCooklog)) await reload();
       else setPending(await pendingCount());
       if (manual) showToast('Синхронізовано');
     } catch (err) {
@@ -90,7 +91,8 @@ export function App() {
     return () => clearTimeout(t);
   }, [pending, data?.settings.syncUrl]);
 
-  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today), [data, today]);
+  const usage = useMemo(() => data && cookUsage(data.cooklog, data.products), [data]);
+  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage), [data, today, usage]);
 
   // Що куплено в цей похід: з суботи перед днем покупок, а посеред тижня — за сьогодні.
   const session = useMemo(() => {
@@ -235,7 +237,7 @@ export function App() {
     if (found) return found;
     const p = data.products.find((x) => x.id === id);
     if (!p) return null;
-    const state = replay(p, data.events, today);
+    const state = replay(p, data.events, today, cookOf(usage, id));
     return { product: p, state, ...forecast(p, state, data.settings, today) };
   };
 

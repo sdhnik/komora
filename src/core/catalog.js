@@ -110,10 +110,16 @@ export function guessProduct(name) {
     return {
       known: true, icon: matchIcon(name) ?? (hasIcon(hit.icon) ? hit.icon : FALLBACK_ICON), packType: hit.packType, packSize: hit.packSize, unit: hit.unit,
       lasts: hit.lasts ?? 'week', perWeek: hit.perWeek ?? 7, storage: hit.storage, shelfLifeDays: shelf,
+      pantry: isPantry(hit),
     };
   }
   return {
     known: false, icon: matchIcon(name) ?? FALLBACK_ICON, packType: 'package', packSize: 1, unit: 'pcs',
-    lasts: 'week', perWeek: 7, storage: 'cupboard', shelfLifeDays: null,
+    lasts: 'week', perWeek: 7, storage: 'cupboard', shelfLifeDays: null, pantry: false,
   };
+}
+
+/** Запас за замовчуванням: довго стоїть у шафі (крупи, олія, спеції) або банка/пляшка. */
+function isPantry(c) {
+  return c.storage === 'cupboard' && (['2w', 'month', 'longer'].includes(c.lasts) || c.packType === 'jar' || c.packType === 'bottle');
 }

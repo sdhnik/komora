@@ -258,6 +258,7 @@ img { display: block; }
 .note { font-size: 13px; color: var(--muted); line-height: 1.45; padding: 0 4px; }
 .qblock { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .qblock > b { font-size: 15px; font-weight: 700; }
+.pantry-hint { font-size: 13px; line-height: 1.35; color: var(--muted, #6E736F); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .chips button { height: 38px; padding: 0 13px; border-radius: 19px; border: 0; background: var(--soft); font-size: 14px; font-weight: 500; }

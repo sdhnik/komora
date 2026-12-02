@@ -1,7 +1,8 @@
 // Синхронізація з Google Sheets через Apps Script (apps-script/Code.gs).
 // Телефон — робоча копія. Спершу відправляємо чергу змін, потім забираємо нове з таблиці.
 
-import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta } from './db.js';
+import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents } from './db.js';
+import { parseCooklog } from './core/cooklog.js';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
 const BOOL = (v) => v === true || String(v).toLowerCase() === 'true';
@@ -22,6 +23,7 @@ export function parseProduct(r) {
     archived: BOOL(r.archived),
     deleted: BOOL(r.deleted),
     updatedAt: String(r.updatedAt || ''),
+    pantry: BOOL(r.pantry),
   };
 }
 
@@ -94,20 +96,33 @@ export async function syncNow({ syncUrl, syncKey }) {
 
   // 2. Забрати нове.
   const state = (await getMeta('syncState')) || { eventsCount: 0, productsSince: '' };
+  const cooklogFrom = state.cooklogCount ?? 0;
   const res = await request(withParams(syncUrl, {
-    action: 'pull', key: syncKey, eventsFrom: state.eventsCount, productsSince: state.productsSince,
+    action: 'pull', key: syncKey, eventsFrom: state.eventsCount, productsSince: state.productsSince, cooklogFrom,
   }));
   const events = (res.events || []).filter((r) => r.id).map(parseEvent);
   const products = (res.products || []).filter((r) => r.id).map(parseProduct);
   const merged = await mergeRemote(events, products);
 
-  const since = products.reduce((m, p) => (p.updatedAt > m ? p.updatedAt : m), state.productsSince);
-  await setMeta('syncState', { eventsCount: res.eventsTotal ?? state.eventsCount, productsSince: since, lastSync: new Date().toISOString() });
+  // Журнал готування Книги рецептів: швидкість споживання і «Немає вдома» → «закінчилось».
+  const fresh = (res.cooklog || []).filter((r) => r.id).map(parseCooklog);
+  let cookEvents = 0;
+  if (fresh.length) {
+    const log = ((await getMeta('cooklog')) || []).filter((x) => !fresh.some((f) => f.id === x.id)).concat(fresh);
+    await setMeta('cooklog', log);
+    cookEvents = await addCookEvents(fresh);
+  }
 
-  return { pushed, pulledEvents: merged.addedEvents, pulledProducts: merged.changedProducts, eventsTotal: res.eventsTotal };
+  const since = products.reduce((m, p) => (p.updatedAt > m ? p.updatedAt : m), state.productsSince);
+  await setMeta('syncState', {
+    eventsCount: res.eventsTotal ?? state.eventsCount, productsSince: since, lastSync: new Date().toISOString(),
+    cooklogCount: res.cooklogTotal ?? cooklogFrom,
+  });
+
+  return { pushed, pulledEvents: merged.addedEvents + cookEvents, pulledProducts: merged.changedProducts, pulledCooklog: fresh.length, eventsTotal: res.eventsTotal };
 }
 
 /** Після підключення нової таблиці: забрати все з початку і відправити все своє. */
 export async function resetSyncState() {
-  await setMeta('syncState', { eventsCount: 0, productsSince: '', lastSync: null });
+  await setMeta('syncState', { eventsCount: 0, productsSince: '', lastSync: null, cooklogCount: 0 });
 }

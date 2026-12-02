@@ -2,7 +2,7 @@
 // а з них — групу товару, кількість до купівлі і потребу в перевірці.
 // Усі функції чисті: на вході товар, події, налаштування і дата, на виході дані.
 
-import { CHECK_DAYS, LEARN, OVERDUE_DAYS } from './constants.js';
+import { CHECK_DAYS, LEARN, OVERDUE_DAYS, COOK } from './constants.js';
 import { daysBetween, nextShoppingDay, addDays } from './dates.js';
 
 /** Початкова швидкість споживання r, одиниць `unit` на день. */
@@ -42,8 +42,9 @@ export function activeEvents(events, productId) {
 /**
  * Проходить журнал і повертає стан товару на дату `today`.
  * S = null означає, що залишок невідомий.
+ * cook — журнал готування { start, items: [{ date, amount }] } (необов'язково): див. COOK.
  */
-export function replay(product, events, today) {
+export function replay(product, events, today, cook = null) {
   const evs = activeEvents(events, product.id);
   let r = initialRate(product);
   let S = null;        // залишок, одиниць
@@ -120,11 +121,23 @@ export function replay(product, events, today) {
 
   if (t !== null) decay(today);
 
+  // Готування як нижня межа швидкості: за останні до 4 тижнів на страви пішло більше, ніж передбачає норма.
+  let cookRate = null;
+  if (cook?.start && cook.items?.length) {
+    const from = cook.start > addDays(today, -COOK.windowDays) ? cook.start : addDays(today, -COOK.windowDays);
+    const days = daysBetween(from, today);
+    if (days >= COOK.minDays) {
+      const sum = cook.items.filter((x) => x.date >= from && x.date <= today).reduce((a, x) => a + x.amount, 0);
+      cookRate = sum / days;
+      if (cookRate > r) learn(cookRate, 'check');
+    }
+  }
+
   // Коли залишок досяг нуля сам собою (без події «закінчилось»)
   let zeroAt = null;
   if (S === 0 && anchor && anchor.S > 0) zeroAt = addDays(anchor.date, Math.ceil(anchor.S / r));
 
-  return { rate: r, stock: S, status, cycles, misses, lastType, lastCheck, zeroAt, history };
+  return { rate: r, stock: S, status, cycles, misses, lastType, lastCheck, zeroAt, history, cookRate };
 }
 
 /** Горизонт: днів до найближчого дня покупок + 7 + запас. */
@@ -164,17 +177,21 @@ export function forecast(product, state, settings, today) {
   return { days, group, packs, need, checkReason };
 }
 
+/** Частина журналу готування для одного товару (див. cookUsage у cooklog.js). */
+export const cookOf = (usage, productId) =>
+  (usage?.start && usage.byProduct?.has(productId) ? { start: usage.start, items: usage.byProduct.get(productId) } : null);
+
 const STORAGE_ORDER = { cupboard: 0, fridge: 1, freezer: 2 };
 
 /**
  * Усе, що потрібно головним екранам: стан кожного товару, список на тиждень і перевірка.
  */
-export function buildWeek(products, events, settings, today) {
+export function buildWeek(products, events, settings, today, usage = null) {
   const { trip, H } = horizon(today, settings);
   const items = products
     .filter((p) => !p.archived)
     .map((p) => {
-      const state = replay(p, events, today);
+      const state = replay(p, events, today, cookOf(usage, p.id));
       return { product: p, state, ...forecast(p, state, settings, today) };
     });
 

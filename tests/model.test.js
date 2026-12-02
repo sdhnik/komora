@@ -213,3 +213,38 @@ describe('розмір упаковки при покупці', () => {
     expect(replay(pasta, events, '2026-11-01').stock).toBe(700);
   });
 });
+
+describe('журнал готування (Книга рецептів)', async () => {
+  const { replay, buildWeek } = await import('../src/core/model.js');
+  const { parseCooklog, cookUsage } = await import('../src/core/cooklog.js');
+  const oats = { id: 'oats', name: 'Вівсянка', packType: 'pack', packSize: 500, unit: 'g', daysPerPack: 30, storage: 'cupboard' };
+  const ev = [{ id: 'e1', productId: 'oats', date: '2026-11-01', type: 'bought', value: '1' }];
+  const log = Array.from({ length: 20 }, (_, i) => parseCooklog({
+    id: `c${i}`, at: `2026-11-${String(10 + i).padStart(2, '0')}T08:00:00`, recipeId: 'oatmeal', used: 'oats=60;eggs=110',
+  }));
+
+  it('грами з рецептів піднімають занизьку норму, залишок не списують', () => {
+    const usage = cookUsage(log, [oats, { id: 'eggs', unit: 'pcs' }]);
+    expect(usage.byProduct.has('eggs')).toBe(false); // штуки з грамів не рахуємо
+    const plain = replay(oats, ev, '2026-12-02');
+    const cook = { start: usage.start, items: usage.byProduct.get('oats') };
+    const withCook = replay(oats, ev, '2026-12-02', cook);
+    expect(withCook.cookRate).toBeGreaterThan(plain.rate);
+    expect(withCook.rate).toBeGreaterThan(plain.rate);
+    expect(withCook.rate).toBeLessThan(withCook.cookRate);
+    expect(withCook.stock).toBe(plain.stock);
+  });
+
+  it('норма, що вже вища за готування, не змінюється; новий журнал (до 14 днів) не рахується', () => {
+    const fast = { ...oats, daysPerPack: 2 };
+    const usage = cookUsage(log, [fast]);
+    expect(replay(fast, ev, '2026-12-02', { start: usage.start, items: usage.byProduct.get('oats') }).rate).toBe(replay(fast, ev, '2026-12-02').rate);
+    expect(replay(oats, ev, '2026-11-20', { start: '2026-11-10', items: usage.byProduct.get('oats') }).rate).toBe(replay(oats, ev, '2026-11-20').rate);
+  });
+
+  it('buildWeek приймає журнал', () => {
+    const usage = cookUsage(log, [oats]);
+    const w = buildWeek([oats], ev, { shoppingDay: 7, bufferDays: 1 }, '2026-12-02', usage);
+    expect(w.items[0].state.cookRate).toBeGreaterThan(0);
+  });
+});
