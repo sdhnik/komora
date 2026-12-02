@@ -181,6 +181,8 @@ import { matchIcon } from '../src/core/icons.js';
 
 describe('словник', () => {
   it('впізнає типові товари', () => {
+    expect(guessProduct('Вершкове масло')).toMatchObject({ icon: 'butter', unit: 'g' });
+    expect(guessProduct('Збиті вершки')).toMatchObject({ icon: 'sour_cream', packType: 'bottle' });
     expect(guessProduct('Кефір 2,5%')).toMatchObject({ known: true, icon: 'kefir', packType: 'bottle', storage: 'fridge' });
     expect(guessProduct('Хліб цільнозерновий')).toMatchObject({ icon: 'bread', packType: 'loaf' });
     expect(guessProduct('Фарш баранячий')).toMatchObject({ packType: 'weight', packSize: 500, unit: 'g', storage: 'freezer', shelfLifeDays: 90 });
