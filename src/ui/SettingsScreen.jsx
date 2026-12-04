@@ -91,7 +91,7 @@ export function SettingsScreen({ data, pending, sync, account, act, back }) {
           </div>
           <div class="kv">
             <div><span>Акаунт</span><b>{account.email || '—'}</b></div>
-            <div><span>Таблиця</span><b><a href={`https://docs.google.com/spreadsheets/d/${account.sheetId}/edit`} target="_blank" rel="noopener">Відкрити «Господа»</a></b></div>
+            <div><span>Таблиця</span><b><a href={`https://docs.google.com/spreadsheets/d/${account.sheetId}/edit`} target="_blank" rel="noopener" class="sheet-link">Відкрити «Господа»<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg></a></b></div>
             {sync.eventsTotal !== null && <div><span>Подій у таблиці</span><b>{sync.eventsTotal}</b></div>}
           </div>
           {!account.signedIn ? (
