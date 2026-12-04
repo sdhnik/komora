@@ -72,7 +72,8 @@ export function LegacyForm({ initial, onMigrate }) {
       {error && <p class="note" style={{ color: '#D2401F', padding: 0 }}>{error}</p>}
       {done && (
         <p class="note" style={{ padding: 0, textAlign: 'left' }}>
-          {Object.keys(done).length ? Object.entries(done).map(([t, n]) => `${NAMES[t] || t}: ${n}`).join(' · ') : 'Усе вже перенесено, нового немає'}
+          {Object.entries(done).filter(([t]) => t !== 'noRecipes').map(([t, n]) => `${NAMES[t] || t}: ${n}`).join(' · ') || 'Нового немає'}
+          {done.noRecipes && '. Рецептів цей скрипт не віддає: перенесіть їх кнопкою в Печі на планшеті (вона бере адресу старої Книги рецептів)'}
         </p>
       )}
       <button class="btn-dark" disabled={!valid || busy} style={{ opacity: !valid || busy ? 0.45 : 1 }} onClick={submit}>{busy ? 'Переношу…' : 'Перенести зі старої таблиці'}</button>

@@ -212,7 +212,7 @@ export function App() {
       await setMeta('migratedAt', new Date().toISOString());
       await runSync();
       await reload();
-      const n = Object.values(counts).reduce((a, b) => a + b, 0);
+      const n = Object.entries(counts).filter(([t]) => t !== 'noRecipes').reduce((a, [, b]) => a + b, 0);
       showToast(n ? `Перенесено рядків: ${n}` : 'Нового в старій таблиці немає');
       return counts;
     },
