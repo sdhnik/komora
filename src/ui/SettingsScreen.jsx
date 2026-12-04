@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { Head, Ico, Stepper } from './components.jsx';
 import { dayMonth, plural } from './format.js';
-import { SyncForm } from './SyncForm.jsx';
+import { GoogleSignIn, LegacyForm } from './SyncForm.jsx';
 import { todayISO } from '../core/dates.js';
 
 const when = (iso) => {
@@ -14,7 +14,7 @@ const when = (iso) => {
 
 const DAYS = [[1, 'Пн', 'Понеділок'], [2, 'Вт', 'Вівторок'], [3, 'Ср', 'Середа'], [4, 'Чт', 'Четвер'], [5, 'Пт', 'Пʼятниця'], [6, 'Сб', 'Субота'], [7, 'Нд', 'Неділя']];
 
-export function SettingsScreen({ data, pending, sync, act, back }) {
+export function SettingsScreen({ data, pending, sync, account, legacy, act, back }) {
   const s = data.settings;
   const [sureRestore, setSureRestore] = useState(null);
   const [sureWipe, setSureWipe] = useState(false);
@@ -63,8 +63,8 @@ export function SettingsScreen({ data, pending, sync, act, back }) {
         </div>
       </div>
 
-      <h2 class="set-title">Синхронізація з Google Sheets</h2>
-      {!s.syncUrl ? (
+      <h2 class="set-title">Google і таблиця «Господа»</h2>
+      {!account.sheetId ? (
         <div class="card set-card">
           <div class="set-row" style={{ border: 0, paddingTop: 0 }}>
             <div class="set-ico" style={{ background: '#EEF0EC' }}>
@@ -72,32 +72,50 @@ export function SettingsScreen({ data, pending, sync, act, back }) {
             </div>
             <div style={{ flex: 1 }}><b>Не підключено</b><small>{pending} {plural(pending, ['зміна чекає', 'зміни чекають', 'змін чекають'])} на відправку</small></div>
           </div>
-          <SyncForm onConnect={(url, key) => act.connect(url, key)} />
+          <GoogleSignIn onSignIn={() => act.signIn()} />
+          <p class="note" style={{ padding: 0, textAlign: 'left' }}>Таблицю «Господа» на вашому Google Drive створить перший застосунок, у який ви ввійдете. Піч бачить ту саму таблицю.</p>
         </div>
       ) : (
         <div class="card set-card">
           <div class="set-row" style={{ border: 0, paddingTop: 0 }}>
-            <div class="set-ico" style={{ background: sync.status === 'error' ? '#FFEDE5' : '#E3F2E8' }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={sync.status === 'error' ? '#D2401F' : '#2E7D57'} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <div class="set-ico" style={{ background: sync.status === 'error' || sync.status === 'auth' ? '#FFEDE5' : '#E3F2E8' }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={sync.status === 'error' || sync.status === 'auth' ? '#D2401F' : '#2E7D57'} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7z" />
-                {sync.status === 'error' ? <path d="M12 10.5v3M12 15.8v.01" stroke-width="2" /> : <path d="M9.5 13.5l2 2 3.5-3.5" />}
+                {sync.status === 'error' || sync.status === 'auth' ? <path d="M12 10.5v3M12 15.8v.01" stroke-width="2" /> : <path d="M9.5 13.5l2 2 3.5-3.5" />}
               </svg>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <b>{sync.status === 'syncing' ? 'Синхронізую…' : sync.status === 'error' ? 'Помилка синхронізації' : 'Синхронізовано'}</b>
-              <small>{sync.status === 'error' ? sync.error : `Останній раз ${when(sync.lastSync)}${pending ? ` · ${pending} ${plural(pending, ['зміна чекає', 'зміни чекають', 'змін чекають'])}` : ' · нічого не чекає'}`}</small>
+              <b>{!account.signedIn ? 'Вхід минув' : sync.status === 'syncing' ? 'Синхронізую…' : sync.status === 'error' ? 'Помилка синхронізації' : 'Синхронізовано'}</b>
+              <small>{!account.signedIn ? 'Google пускає на годину. Увійдіть ще раз, щоб відправити зміни' : sync.status === 'error' ? sync.error : `Останній раз ${when(sync.lastSync)}${pending ? ` · ${pending} ${plural(pending, ['зміна чекає', 'зміни чекають', 'змін чекають'])}` : ' · нічого не чекає'}`}</small>
             </div>
           </div>
           <div class="kv">
-            <div><span>Скрипт</span><b>{s.syncUrl.replace(/^https:\/\//, '').replace(/\/macros\/s\/(.{6}).*\/exec$/, '/…$1…/exec')}</b></div>
-            <div><span>Ключ</span><b style={{ letterSpacing: '2px' }}>••••••••</b></div>
+            <div><span>Акаунт</span><b>{account.email || '—'}</b></div>
+            <div><span>Таблиця</span><b><a href={`https://docs.google.com/spreadsheets/d/${account.sheetId}/edit`} target="_blank" rel="noopener">Відкрити «Господа»</a></b></div>
             {sync.eventsTotal !== null && <div><span>Подій у таблиці</span><b>{sync.eventsTotal}</b></div>}
           </div>
-          <div class="two">
-            <button class="btn-dark" disabled={sync.status === 'syncing'} onClick={act.syncNow}>{sync.status === 'syncing' ? 'Зачекайте…' : 'Синхронізувати'}</button>
-            <button class="btn-soft" style={{ height: '48px', borderRadius: '14px', boxShadow: 'none', background: '#F3F4F1' }} onClick={act.disconnect}>Відключити</button>
-          </div>
+          {!account.signedIn ? (
+            <GoogleSignIn cta="Увійти ще раз" onSignIn={() => act.signIn()} />
+          ) : (
+            <div class="two">
+              <button class="btn-dark" disabled={sync.status === 'syncing'} onClick={act.syncNow}>{sync.status === 'syncing' ? 'Зачекайте…' : 'Синхронізувати'}</button>
+              <button class="btn-soft" style={{ height: '48px', borderRadius: '14px', boxShadow: 'none', background: '#F3F4F1' }} onClick={act.signOut}>Вийти</button>
+            </div>
+          )}
         </div>
+      )}
+
+      {account.sheetId && account.signedIn && (
+        <>
+          <h2 class="set-title">Стара таблиця</h2>
+          <div class="card set-card">
+            <p class="note" style={{ padding: 0, textAlign: 'left' }}>
+              {legacy ? 'Знайшов підключення нинішньої Комори на цьому телефоні. ' : ''}
+              Товари, історія, рецепти, набори й журнал готування скопіюються в «Господу». Стара таблиця не зміниться. Повторне перенесення додає лише нове.
+            </p>
+            <LegacyForm initial={legacy} onMigrate={act.migrate} />
+          </div>
+        </>
       )}
 
       <h2 class="set-title">Резервна копія</h2>
@@ -131,7 +149,7 @@ export function SettingsScreen({ data, pending, sync, act, back }) {
         </button>
       </div>
 
-      <p class="note" style={{ textAlign: 'center', paddingTop: '10px' }}>Komora · версія {__APP_VERSION__}</p>
+      <p class="note" style={{ textAlign: 'center', paddingTop: '10px' }}>Комора · версія {__APP_VERSION__}</p>
     </main>
   );
 }

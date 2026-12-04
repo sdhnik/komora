@@ -330,6 +330,8 @@ button:disabled { cursor: default; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .set-ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; }
 .btn-dark { border: 0; border-radius: 14px; height: 48px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; }
+.btn-google { border: 1px solid #DADCE0; border-radius: 14px; height: 48px; background: #fff; color: #1F1F1F; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.btn-google:disabled { opacity: .55; }
 .set-list { padding: 4px 16px; }
 .set-list button { width: 100%; border: 0; background: transparent; padding: 12px 0; display: flex; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--line); }
 .set-list button:last-of-type { border-bottom: 0; }

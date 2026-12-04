@@ -17,8 +17,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png'],
       manifest: {
-        name: 'Komora',
-        short_name: 'Komora',
+        name: 'Комора',
+        short_name: 'Комора',
         description: 'Тижневий список покупок, який складається сам',
         lang: 'uk',
         start_url: base,
@@ -36,6 +36,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,webp,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 3000000,
+        // /komora/next/ і /komora/old/ — окремі збірки зі своїм офлайн-кешем, їх не підміняємо
+        navigateFallbackDenylist: base === '/komora/' ? [/^\/komora\/(next|old)\//] : [],
       },
     }),
   ],

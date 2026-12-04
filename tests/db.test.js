@@ -5,7 +5,7 @@ import { buildWeek } from '../src/core/model.js';
 
 beforeEach(async () => {
   await _reset();
-  indexedDB.deleteDatabase('komora');
+  indexedDB.deleteDatabase('hospoda-komora');
 });
 
 describe('сховище', () => {
@@ -28,7 +28,7 @@ describe('сховище', () => {
     expect(w.items[0].state.stock).toBeNull();
   });
 
-  it('резервна копія без ключа, відновлення зберігає поточний ключ', async () => {
+  it('резервна копія без старого ключа Apps Script', async () => {
     await saveSettings({ shoppingDay: 7, bufferDays: 2, syncUrl: 'https://x', syncKey: 'secret' });
     await saveProduct({ name: 'Сіль', packType: 'pack', packSize: 1, unit: 'kg', daysPerPack: 180, storage: 'cupboard' });
     const backup = await exportBackup();
@@ -38,7 +38,7 @@ describe('сховище', () => {
     await importBackup({ ...backup, products: [], events: [] });
     const after = await loadAll();
     expect(after.products).toHaveLength(0);
-    expect(after.settings.syncKey).toBe('secret');
+    expect(after.settings.syncKey).toBeUndefined();
     expect(after.settings.bufferDays).toBe(2);
   });
 

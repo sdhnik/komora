@@ -1,8 +1,10 @@
-// Синхронізація з Google Sheets через Apps Script (apps-script/Code.gs).
-// Телефон — робоча копія. Спершу відправляємо чергу змін, потім забираємо нове з таблиці.
+// Синхронізація з таблицею «Господа» через ядро (hospoda-core).
+// Телефон — робоча копія. Спершу локальна черга змін переходить у чергу ядра й відправляється,
+// потім забираємо з таблиці товари, події й журнал готування Печі.
 
 import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents } from './db.js';
 import { parseCooklog } from './core/cooklog.js';
+import { AuthNeeded } from 'hospoda-core';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
 const BOOL = (v) => v === true || String(v).toLowerCase() === 'true';
@@ -40,89 +42,47 @@ export function parseEvent(r) {
   };
 }
 
-class SyncError extends Error {}
-
-const MESSAGES = {
-  key: 'Невірний ключ',
-  setup: 'У таблиці не виконано setup',
-  json: 'Таблиця не зрозуміла запит',
-};
-
-async function request(url, options) {
-  let res;
-  try {
-    res = await fetch(url, { redirect: 'follow', ...options });
-  } catch {
-    throw new SyncError('Немає зв’язку з таблицею');
+/** Локальна черга → черга ядра. Повторна передача безпечна: події не дублюються, товар перезаписується. */
+export async function handOver(h) {
+  const outbox = await readOutbox();
+  for (const o of outbox) {
+    if (o.kind === 'event') await h.append('events', { ...o.data, by: 'komora' });
+    else if (o.kind === 'product') await h.upsert('products', o.data);
   }
-  let body;
-  try {
-    body = await res.json();
-  } catch {
-    throw new SyncError('Таблиця відповіла не так, як очікувалось. Перевірте адресу і доступ «Усі»');
-  }
-  if (!body.ok) throw new SyncError(MESSAGES[body.error] ?? 'Помилка таблиці');
-  return body;
-}
-
-const withParams = (url, params) => `${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams(params)}`;
-
-export async function ping(url, key) {
-  await request(withParams(url, { action: 'ping', key }));
+  await clearOutbox(outbox.map((o) => o.seq));
+  return outbox.length;
 }
 
 /**
- * Один цикл синхронізації. Повертає { pushed, pulledEvents, pulledProducts, eventsTotal }.
- * Кидає SyncError з повідомленням українською.
+ * Один цикл синхронізації. Повертає { pushed, pulledEvents, pulledProducts, pulledCooklog, eventsTotal }
+ * або null, якщо таблицю ще не підключено. Без входу кидає AuthNeeded.
  */
-export async function syncNow({ syncUrl, syncKey }) {
-  if (!syncUrl || !syncKey) return null;
+export async function syncNow(h) {
+  const st = await h.status();
+  if (!st.sheetId) return null;
+  if (!st.signedIn) throw new AuthNeeded();
 
   // 1. Відправити чергу.
-  const outbox = await readOutbox();
-  let pushed = 0;
-  if (outbox.length) {
-    const events = outbox.filter((o) => o.kind === 'event').map((o) => o.data);
-    const latest = new Map();
-    for (const o of outbox) if (o.kind === 'product') latest.set(o.data.id, o.data);
-    await request(syncUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ key: syncKey, events, products: [...latest.values()] }),
-    });
-    await clearOutbox(outbox.map((o) => o.seq));
-    pushed = outbox.length;
-  }
+  const pushed = await handOver(h);
+  await h.sync();
 
-  // 2. Забрати нове.
-  const state = (await getMeta('syncState')) || { eventsCount: 0, productsSince: '' };
-  const cooklogFrom = state.cooklogCount ?? 0;
-  const res = await request(withParams(syncUrl, {
-    action: 'pull', key: syncKey, eventsFrom: state.eventsCount, productsSince: state.productsSince, cooklogFrom,
-  }));
+  // 2. Забрати все з таблиці (злиття за id, тож повтор нічого не дублює).
+  const res = await h.read(['products', 'events', 'cooklog']);
   const events = (res.events || []).filter((r) => r.id).map(parseEvent);
   const products = (res.products || []).filter((r) => r.id).map(parseProduct);
   const merged = await mergeRemote(events, products);
 
-  // Журнал готування Книги рецептів: швидкість споживання і «Немає вдома» → «закінчилось».
-  const fresh = (res.cooklog || []).filter((r) => r.id).map(parseCooklog);
+  // Журнал готування Печі: швидкість споживання і «Немає вдома» → «закінчилось».
+  const known = (await getMeta('cooklog')) || [];
+  const seen = new Set(known.map((x) => x.id));
+  const fresh = (res.cooklog || []).filter((r) => r.id && !seen.has(String(r.id))).map(parseCooklog);
   let cookEvents = 0;
   if (fresh.length) {
-    const log = ((await getMeta('cooklog')) || []).filter((x) => !fresh.some((f) => f.id === x.id)).concat(fresh);
-    await setMeta('cooklog', log);
+    await setMeta('cooklog', known.concat(fresh));
     cookEvents = await addCookEvents(fresh);
+    if (cookEvents) { await handOver(h); await h.sync(); }
   }
 
-  const since = products.reduce((m, p) => (p.updatedAt > m ? p.updatedAt : m), state.productsSince);
-  await setMeta('syncState', {
-    eventsCount: res.eventsTotal ?? state.eventsCount, productsSince: since, lastSync: new Date().toISOString(),
-    cooklogCount: res.cooklogTotal ?? cooklogFrom,
-  });
-
-  return { pushed, pulledEvents: merged.addedEvents + cookEvents, pulledProducts: merged.changedProducts, pulledCooklog: fresh.length, eventsTotal: res.eventsTotal };
-}
-
-/** Після підключення нової таблиці: забрати все з початку і відправити все своє. */
-export async function resetSyncState() {
-  await setMeta('syncState', { eventsCount: 0, productsSince: '', lastSync: null, cooklogCount: 0 });
+  await setMeta('syncState', { lastSync: new Date().toISOString(), eventsTotal: events.length });
+  return { pushed, pulledEvents: merged.addedEvents + cookEvents, pulledProducts: merged.changedProducts, pulledCooklog: fresh.length, eventsTotal: events.length };
 }

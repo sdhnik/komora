@@ -4,7 +4,8 @@ import { openDB } from 'idb';
 import { DEFAULT_SETTINGS } from './core/constants.js';
 import { todayISO } from './core/dates.js';
 
-const DB_NAME = 'komora';
+// Окрема база від нинішньої Комори на Apps Script («komora»): обидві версії живуть на одному сайті.
+const DB_NAME = 'hospoda-komora';
 const VERSION = 1;
 
 let dbPromise = null;
@@ -196,10 +197,10 @@ export async function pendingCount() {
   return db.count('outbox');
 }
 
-/** Резервна копія: усе, крім ключа синхронізації. */
+/** Резервна копія: товари, події й налаштування (без старого ключа Apps Script, якщо він лишився). */
 export async function exportBackup() {
   const { products, events, settings } = await loadAll();
-  const { syncKey, ...safe } = settings;
+  const { syncKey, syncUrl, ...safe } = settings;
   return { app: 'komora', version: 1, exportedAt: now(), products, events, settings: safe };
 }
 
@@ -208,7 +209,6 @@ export async function importBackup(data) {
     throw new Error('Це не резервна копія Komora');
   }
   const db = await openKomora();
-  const current = (await db.get('meta', 'settings')) || {};
   const tx = db.transaction(['products', 'events', 'meta', 'outbox'], 'readwrite');
   await tx.objectStore('products').clear();
   await tx.objectStore('events').clear();
@@ -216,8 +216,9 @@ export async function importBackup(data) {
   await tx.objectStore('meta').delete('syncState');
   for (const p of data.products) await tx.objectStore('products').put(p);
   for (const e of data.events) await tx.objectStore('events').put(e);
-  // підключення до таблиці лишається тим, що є на цьому телефоні
-  await tx.objectStore('meta').put({ ...DEFAULT_SETTINGS, ...data.settings, syncUrl: current.syncUrl || '', syncKey: current.syncKey || '' }, 'settings');
+  // вхід у Google і таблиця живуть у ядрі й не залежать від копії
+  const { syncUrl, syncKey, ...restored } = data.settings || {};
+  await tx.objectStore('meta').put({ ...DEFAULT_SETTINGS, ...restored }, 'settings');
   await tx.done;
 }
 

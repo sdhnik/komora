@@ -72,7 +72,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
   );
 }
 
-export function ListScreen({ week, data, pending, sync, session, act, open }) {
+export function ListScreen({ week, data, pending, sync, account, session, act, open }) {
   const [packsFor, setPacksFor] = useState({});
   const [sizeFor, setSizeFor] = useState({});
   const [sizing, setSizing] = useState(null);
@@ -100,7 +100,7 @@ export function ListScreen({ week, data, pending, sync, session, act, open }) {
   return (
     <main class="screen shell">
       <Head
-        left={<SyncButton pending={pending} connected={!!data.settings.syncUrl} status={sync.status} onClick={() => (data.settings.syncUrl ? act.syncNow() : open('settings'))} />}
+        left={<SyncButton pending={pending} connected={!!account.sheetId} status={sync.status} onClick={() => (!account.sheetId ? open('settings') : sync.status === 'auth' ? act.signIn().catch((e) => act.later(e.message)) : act.syncNow())} />}
         title="Список"
         sub={longDate(week.today)}
         right={<button class="round" aria-label="Налаштування" onClick={() => open('settings')}><Ico name="gear" /></button>}

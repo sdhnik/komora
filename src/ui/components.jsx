@@ -46,8 +46,8 @@ export function Head({ left, title, sub, right }) {
 }
 
 export function SyncButton({ pending, connected, status, onClick }) {
-  const error = connected && status === 'error';
-  const label = !connected ? 'Синхронізацію не підключено' : error ? 'Помилка синхронізації' : status === 'syncing' ? 'Синхронізую…' : pending ? `${pending} змін чекають` : 'Синхронізовано';
+  const error = connected && (status === 'error' || status === 'auth');
+  const label = !connected ? 'Синхронізацію не підключено' : status === 'auth' ? 'Увійти в Google' : error ? 'Помилка синхронізації' : status === 'syncing' ? 'Синхронізую…' : pending ? `${pending} змін чекають` : 'Синхронізовано';
   const stroke = !connected ? '#A4A9A5' : error ? '#D2401F' : '#141414';
   return (
     <button class={`round ${status === 'syncing' ? 'pulse' : ''}`} aria-label={label} title={label} onClick={onClick}>
