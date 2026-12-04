@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { migrateIconSet, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta } from '../db.js';
 import { syncNow } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
-import { migrate, legacyConnection } from '../migrate.js';
 import { matchIcon, hasIcon } from '../core/icons.js';
 import { legacyMatch } from '../core/icons-legacy.js';
 import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
@@ -39,7 +38,6 @@ export function App() {
   const [sync, setSync] = useState({ status: 'idle', error: null, lastSync: null, eventsTotal: null });
   // Обліковий запис Google і таблиця «Господа»: { email, signedIn, sheetId, pending }.
   const [account, setAccount] = useState({ email: '', signedIn: false, sheetId: '', pending: 0 });
-  const [legacy, setLegacy] = useState(null);
   const syncing = useRef(false);
 
   const reload = async () => {
@@ -100,7 +98,6 @@ export function App() {
     hospoda.init()
       .then(() => migrateIconSet('migr-icons-3', { match: matchIcon, legacyMatch, hasIcon, renamed: RENAMED_ICONS }))
       .catch(() => {}).then(() => reload()).then(() => runSync());
-    legacyConnection().then(setLegacy);
     getMeta('syncState').then((m) => m?.lastSync && setSync((x) => ({ ...x, lastSync: m.lastSync, eventsTotal: m.eventsTotal ?? null })));
     const onPop = (e) => setRoute(e.state?.route ?? { tab: 'list' });
     const onVisible = () => document.visibilityState === 'visible' && reload().then(() => runSync());
@@ -206,16 +203,6 @@ export function App() {
       await reload();
       showToast('Ви вийшли з Google');
     },
-    migrate: async (connection) => {
-      await runSync();
-      const counts = await migrate(hospoda, connection);
-      await setMeta('migratedAt', new Date().toISOString());
-      await runSync();
-      await reload();
-      const n = Object.entries(counts).filter(([t]) => t !== 'noRecipes').reduce((a, [, b]) => a + b, 0);
-      showToast(n ? `Перенесено рядків: ${n}` : 'Нового в старій таблиці немає');
-      return counts;
-    },
     saveSettings: async (patch) => {
       await saveSettings({ ...data.settings, ...patch });
       await reload();
@@ -275,12 +262,12 @@ export function App() {
     return { product: p, state, ...forecast(p, state, data.settings, today) };
   };
 
-  const common = { week, data, today, pending, sync, account, legacy, act, open, back };
+  const common = { week, data, today, pending, sync, account, act, open, back };
   let screen;
   if (!data.settings.welcomed && data.products.length === 0 && route.screen !== 'add') {
     return (
       <>
-        <WelcomeScreen act={act} legacy={legacy} />
+        <WelcomeScreen act={act} />
         <Toast toast={toast} low />
       </>
     );

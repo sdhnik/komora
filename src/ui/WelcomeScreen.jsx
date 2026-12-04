@@ -9,7 +9,7 @@ const Float = ({ icon, style, size }) => (
   </div>
 );
 
-export function WelcomeScreen({ act, legacy }) {
+export function WelcomeScreen({ act }) {
   const [restore, setRestore] = useState(false);
   const [error, setError] = useState('');
   const file = useRef(null);
@@ -46,7 +46,7 @@ export function WelcomeScreen({ act, legacy }) {
 
       <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '16px' }}>
         <GoogleSignIn onSignIn={() => act.signIn({ restore: true })} />
-        <p class="note" style={{ padding: '0 0 4px' }}>{legacy ? 'Потім у ⚙ Налаштуваннях перенесіть дані зі старої таблиці' : 'Дані зберігаються в таблиці «Господа» на вашому Google Drive'}</p>
+        <p class="note" style={{ padding: '0 0 4px' }}>Дані зберігаються в таблиці «Господа» на вашому Google Drive</p>
         <button class="btn-ghost" style={{ height: '48px', color: '#3C423E' }} onClick={act.startFresh}>Почати без входу</button>
         <button class="btn-ghost" style={{ height: '48px', color: '#3C423E' }} onClick={() => setRestore(true)}>Відновити з файлу</button>
       </div>

@@ -206,7 +206,7 @@ export async function exportBackup() {
 
 export async function importBackup(data) {
   if (!data || data.app !== 'komora' || !Array.isArray(data.products) || !Array.isArray(data.events)) {
-    throw new Error('Це не резервна копія Komora');
+    throw new Error('Це не резервна копія Комори');
   }
   const db = await openKomora();
   const tx = db.transaction(['products', 'events', 'meta', 'outbox'], 'readwrite');

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { Head, Ico, Stepper } from './components.jsx';
 import { dayMonth, plural } from './format.js';
-import { GoogleSignIn, LegacyForm } from './SyncForm.jsx';
+import { GoogleSignIn } from './SyncForm.jsx';
 import { todayISO } from '../core/dates.js';
 
 const when = (iso) => {
@@ -14,7 +14,7 @@ const when = (iso) => {
 
 const DAYS = [[1, 'Пн', 'Понеділок'], [2, 'Вт', 'Вівторок'], [3, 'Ср', 'Середа'], [4, 'Чт', 'Четвер'], [5, 'Пт', 'Пʼятниця'], [6, 'Сб', 'Субота'], [7, 'Нд', 'Неділя']];
 
-export function SettingsScreen({ data, pending, sync, account, legacy, act, back }) {
+export function SettingsScreen({ data, pending, sync, account, act, back }) {
   const s = data.settings;
   const [sureRestore, setSureRestore] = useState(null);
   const [sureWipe, setSureWipe] = useState(false);
@@ -103,19 +103,6 @@ export function SettingsScreen({ data, pending, sync, account, legacy, act, back
             </div>
           )}
         </div>
-      )}
-
-      {account.sheetId && account.signedIn && (
-        <>
-          <h2 class="set-title">Стара таблиця</h2>
-          <div class="card set-card">
-            <p class="note" style={{ padding: 0, textAlign: 'left' }}>
-              {legacy ? 'Знайшов підключення нинішньої Комори на цьому телефоні. ' : ''}
-              Товари, історія, рецепти, набори й журнал готування скопіюються в «Господу». Стара таблиця не зміниться. Повторне перенесення додає лише нове.
-            </p>
-            <LegacyForm initial={legacy} onMigrate={act.migrate} />
-          </div>
-        </>
       )}
 
       <h2 class="set-title">Резервна копія</h2>
