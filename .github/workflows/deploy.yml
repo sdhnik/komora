@@ -1,7 +1,6 @@
 name: Deploy to GitHub Pages
 
-# main → /komora/. Поки нова версія на ядрі Господи перевіряється, гілка hospoda збирається
-# в /komora/next/ того ж сайту (preview.yml у гілці запускає цей workflow після кожного пушу).
+# main → /komora/ (Комора на ядрі Господи). Остання версія на Apps Script лишається на /komora/old/.
 
 on:
   push:
@@ -32,22 +31,17 @@ jobs:
       - run: npm test
       - run: npm run build
 
-      - name: Is there a hospoda branch?
-        id: next
-        run: git ls-remote --exit-code --heads origin hospoda && echo "exists=true" >> "$GITHUB_OUTPUT" || true
+      # Стара версія на Apps Script — запасна на /komora/old/, доки нова не обжилась.
       - uses: actions/checkout@v7
-        if: steps.next.outputs.exists == 'true'
         with:
-          ref: hospoda
-          path: next-src
-      - name: Build hospoda branch into /komora/next/
-        if: steps.next.outputs.exists == 'true'
-        working-directory: next-src
+          ref: e98472b4300df99881122bc2ef035b9554be1bbd
+          path: old-src
+      - name: Build old version into /komora/old/
+        working-directory: old-src
         run: |
           npm ci
-          npm test
-          BASE_PATH=/komora/next/ npm run build
-          cp -r dist ../dist/next
+          BASE_PATH=/komora/old/ npm run build
+          cp -r dist ../dist/old
 
       - uses: actions/upload-pages-artifact@v5
         with:

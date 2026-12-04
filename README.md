@@ -36,7 +36,7 @@ npm run build    # мініфікований білд у dist/
 Кожен пуш у `main` запускає GitHub Actions: тести → білд → GitHub Pages.
 Один раз потрібно ввімкнути: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
-Адреса: `https://sdhnik.github.io/komora/`. Гілка `hospoda` (нова версія на ядрі) — `https://sdhnik.github.io/komora/next/`, поки її перевіряють.
+Адреса: `https://sdhnik.github.io/komora/`. Стара версія на Apps Script — `https://sdhnik.github.io/komora/old/` (запасна).
 
 ## Встановлення на телефон
 
@@ -82,4 +82,4 @@ Komora — це PWA: вона встановлюється з браузера �
 - [x] Етап 5 — Синхронізація з Google Sheets + інструкція
 - [x] Етап 6 — Анімації і вібрація
 - [ ] Доопрацювання після кількох тижнів користування
-- [ ] Господа, етап 2 — вхід через Google, таблиця «Господа», перенесення (гілка `hospoda`, перевірка на /komora/next/)
+- [x] Господа, етап 2 — вхід через Google, таблиця «Господа», перенесення
