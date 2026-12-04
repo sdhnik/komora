@@ -36,6 +36,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,webp,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 3000000,
+        // /komora/next/ і /komora/old/ — окремі збірки зі своїм офлайн-кешем, їх не підміняємо
+        navigateFallbackDenylist: base === '/komora/' ? [/^\/komora\/(next|old)\//] : [],
       },
     }),
   ],
