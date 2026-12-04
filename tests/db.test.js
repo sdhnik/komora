@@ -43,7 +43,7 @@ describe('сховище', () => {
   });
 
   it('чужий файл не відновлюється', async () => {
-    await expect(importBackup({ foo: 1 })).rejects.toThrow('Komora');
+    await expect(importBackup({ foo: 1 })).rejects.toThrow('Комори');
   });
 });
 
