@@ -29,7 +29,16 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering }) {
   const p = x.product;
   const [phase, setPhase] = useState(null); // null | 'check' | 'fade' | 'out'
-  const press = useLongPress(onOpen);
+  const [hint, setHint] = useState(false);
+  const foreign = foreignLine(p);
+  // Довгий натиск: підказка з англійською й грецькою назвою (з неї — у картку товару); без перекладу — одразу картка.
+  const press = useLongPress(() => { if (foreign) { if (navigator.vibrate) navigator.vibrate(10); setHint(true); } else onOpen(); });
+  useEffect(() => {
+    if (!hint) return undefined;
+    const close = () => setHint(false);
+    const t = setTimeout(() => document.addEventListener('pointerdown', close, { once: true }), 0);
+    return () => { clearTimeout(t); document.removeEventListener('pointerdown', close); };
+  }, [hint]);
   const [bold, grey] = packLabel(p, packs, size);
   const custom = size !== p.packSize;
   const buy = () => {
@@ -49,7 +58,6 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
         <div class="item-main">
           <div>
             <div class="item-name"><b>{p.name}</b></div>
-            {foreignLine(p) && <div class="item-foreign" lang="en">{foreignLine(p)}</div>}
             <div class="days-row">
               {x.state.status === 'learning' && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
               <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>
@@ -63,6 +71,12 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
             <div class="pack"><b>{bold}</b><span>{grey}</span></div>
           )}
         </div>
+        {hint && (
+          <div class="item-hint" role="status" onPointerDown={(e) => e.stopPropagation()}>
+            <span lang="en">{foreign}</span>
+            <button onClick={() => { setHint(false); onOpen(); }}>Відкрити</button>
+          </div>
+        )}
         <div class="item-side">
           <button class={`circle ${phase ? 'done' : ''}`} aria-label={`Куплено: ${p.name}`} onClick={buy}>
             <i><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M5 12.5l4.5 4.5L19 7.5" /></svg></i>
