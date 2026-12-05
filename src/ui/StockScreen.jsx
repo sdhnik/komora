@@ -138,6 +138,10 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
               <span style={{ background: '#E8F3E5' }}><Ico name="rows" size={24} color="#2E7D57" width={2} /></span>
               <span><b>Ввести назви</b><small>кілька товарів списком</small></span>
             </button>
+            <button class="add-opt" onClick={() => { setAdding(false); open('spices'); }}>
+              <span style={{ background: '#F9EEDA' }}><Ico name="tag" size={24} color="#B8401C" width={2} /></span>
+              <span><b>Спеції для страв</b><small>позначте, що є, а решта піде в список</small></span>
+            </button>
             <button class="btn-ghost" onClick={() => setAdding(false)}>Скасувати</button>
           </div>
         </div>

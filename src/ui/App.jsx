@@ -20,7 +20,9 @@ import { ScanScreen } from './ScanScreen.jsx';
 import { LabelsScreen, LabelScreen } from './LabelsScreen.jsx';
 import { guessProduct } from '../core/catalog.js';
 import { draftToProduct } from './ProductForm.jsx';
-import { withCode, withoutCode } from '../core/nutrition.js';
+import { SpicesScreen } from './SpicesScreen.jsx';
+import { spiceProduct, existingSpice } from '../core/spices.js';
+import { withCode, withoutCode, typicalFields } from '../core/nutrition.js';
 
 // Маршрут: вкладка (list | stock) + необов'язковий екран поверх неї.
 // Екрани поверх кладуться в history, тож системна кнопка «назад» на Android працює.
@@ -236,6 +238,19 @@ export function App() {
       await reload();
       showToast('Копію збережено');
     },
+    // picks: [{ spice, have: true | false }] — є вдома чи купити
+    addSpices: async (picks) => {
+      let toBuy = 0;
+      for (const { spice, have } of picks) {
+        let p = existingSpice(data.products, spice);
+        if (!p) p = await saveProduct({ ...spiceProduct(spice), ...(typicalFields({ ...spiceProduct(spice) }) ?? {}) });
+        else if (p.archived) p = await saveProduct({ ...p, archived: false });
+        if (have) await addEvent(p.id, 'checked', 'more');
+        else { await addEvent(p.id, 'ranOut'); toBuy += 1; }
+      }
+      await reload();
+      showToast(toBuy ? `Спеції додано, у списку: ${toBuy}` : 'Спеції додано');
+    },
     addProducts: async (list) => {
       for (const fields of list) await saveProduct(fields);
       await reload();
@@ -330,6 +345,7 @@ export function App() {
   else if (route.screen === 'check') screen = <CheckScreen {...common} />;
   else if (route.screen === 'product') screen = <ProductScreen {...common} item={itemFor(route.id)} />;
   else if (route.screen === 'settings') screen = <SettingsScreen {...common} />;
+  else if (route.screen === 'spices') screen = <SpicesScreen {...common} />;
   else if (route.screen === 'labels') screen = <LabelsScreen {...common} />;
   else if (route.screen === 'label') screen = <LabelScreen {...common} key={route.id} item={itemFor(route.id)} />;
   else if (route.screen === 'scan') screen = <ScanScreen {...common} key={`${route.mode}-${route.targetId ?? ''}`} mode={route.mode} targetId={route.targetId} refresh={route.refresh} />;
