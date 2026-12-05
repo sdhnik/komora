@@ -2,6 +2,7 @@ import { parseBought } from '../core/model.js';
 import { useState } from 'preact/hooks';
 import { Head, Ico, Tile } from './components.jsx';
 import { nutritionLine, codesOf } from '../core/nutrition.js';
+import { foreignLine } from '../core/translate.js';
 import { daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay } from './format.js';
 
 const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414' };
@@ -66,6 +67,7 @@ export function ProductScreen({ item, today, act, back, open }) {
           <h1>{p.name}</h1>
           {p.archived ? <span class="badge">в архіві</span> : st.status === 'learning' && <span class="badge">вчиться</span>}
         </div>
+        {foreignLine(p) && <div class="hero-foreign" lang="en">{foreignLine(p)}</div>}
         <div style={{ fontSize: '17px', fontWeight: 600, color: isUrgent(item.days) ? '#D2401F' : undefined }}>
           {daysLabel(item.days).replace(/^./, (c) => c.toUpperCase())}
         </div>

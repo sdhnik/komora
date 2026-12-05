@@ -2,6 +2,7 @@ import { parseBought } from '../core/model.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Head, Ico, SyncButton, Tile, Stepper } from './components.jsx';
 import { addDays } from '../core/dates.js';
+import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable } from './format.js';
 import { SizeSheet } from './SizeSheet.jsx';
 
@@ -48,6 +49,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
         <div class="item-main">
           <div>
             <div class="item-name"><b>{p.name}</b></div>
+            {foreignLine(p) && <div class="item-foreign" lang="en">{foreignLine(p)}</div>}
             <div class="days-row">
               {x.state.status === 'learning' && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
               <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>
