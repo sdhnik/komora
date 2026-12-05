@@ -65,9 +65,9 @@ export function ProductScreen({ item, today, act, back, open }) {
         <Tile icon={p.icon} />
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <h1>{p.name}</h1>
-          {p.archived ? <span class="badge">в архіві</span> : st.status === 'learning' && <span class="badge">вчиться</span>}
         </div>
         {foreignLine(p) && <div class="hero-foreign" lang="en">{foreignLine(p)}</div>}
+        {p.archived ? <span class="badge">в архіві</span> : st.status === 'learning' && <span class="badge">вчиться</span>}
         <div style={{ fontSize: '17px', fontWeight: 600, color: isUrgent(item.days) ? '#D2401F' : undefined }}>
           {daysLabel(item.days).replace(/^./, (c) => c.toUpperCase())}
         </div>

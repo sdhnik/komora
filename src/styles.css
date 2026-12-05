@@ -43,7 +43,7 @@ img { display: block; }
 .screen.no-tabs { padding-bottom: calc(28px + var(--safe-b)); }
 /* Екран-оболонка: шапка нерухома, прокручується лише список */
 .screen.shell { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; padding-bottom: 0; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px calc(104px + var(--safe-b)); display: flex; flex-direction: column; gap: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px 0; display: flex; flex-direction: column; gap: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .scroll::-webkit-scrollbar { display: none; }
 
 /* Шапка */
@@ -498,3 +498,6 @@ button:disabled { cursor: default; }
 .item-hint.above::before { bottom: -5px; }
 .shop-name input { font-size: 16px; font-weight: 500; }
 .shop-name input::placeholder { color: #A3A8A4; font-weight: 500; }
+
+/* Відступ під таб-бар: padding-bottom у прокручуваному flex-контейнері Chrome губить, тож окремий блок. */
+.scroll::after { content: ''; flex: none; height: calc(104px + var(--safe-b)); }
