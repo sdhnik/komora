@@ -124,7 +124,7 @@ export function ProductForm({ draft, set, onPickIcon, editName, hint }) {
 
       {editName && (
         <div class="card qblock">
-          <b>Назви для магазину</b>
+          <b>Переклад</b>
           <label class="name-field shop-name">
             <span>Англійською</span>
             <input lang="en" id="name-en" placeholder={auto?.en ?? '—'} value={d.nameEn ?? ''} onInput={(e) => set({ nameEn: e.currentTarget.value })} />
