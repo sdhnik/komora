@@ -1,5 +1,6 @@
 // Спільна форма товару: картка майстра і редагування.
 
+import { autoNames } from '../core/translate.js';
 import { LASTS_DAYS, STORAGE_SHELF } from '../core/constants.js';
 import { amount } from './format.js';
 import { Ico, Stepper } from './components.jsx';
@@ -17,7 +18,7 @@ const UNIT_LABEL = { g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт' };
 
 /** Чернетка → поля товару для збереження. */
 export function draftToProduct(d) {
-  const base = { name: d.name.trim(), icon: d.icon, packType: d.packType, storage: d.storage, shelfLifeDays: d.shelfLifeDays ?? null, pantry: !!d.pantry };
+  const base = { name: d.name.trim(), nameEn: (d.nameEn ?? '').trim(), nameEl: (d.nameEl ?? '').trim(), icon: d.icon, packType: d.packType, storage: d.storage, shelfLifeDays: d.shelfLifeDays ?? null, pantry: !!d.pantry };
   if (d.packType === 'piece') return { ...base, packSize: 1, unit: 'pcs', perWeek: Math.max(1, d.perWeek), daysPerPack: undefined };
   if (d.packType === 'loaf') return { ...base, packSize: 1, unit: 'pcs', daysPerPack: LASTS_DAYS[d.lasts] };
   return { ...base, packSize: Math.max(0.01, Number(String(d.packSize).replace(',', '.')) || 1), unit: d.unit, daysPerPack: LASTS_DAYS[d.lasts] };
@@ -29,7 +30,7 @@ export function productToDraft(p) {
   if (p.daysPerPack) {
     lasts = Object.entries(LASTS_DAYS).reduce((best, [k, v]) => (Math.abs(v - p.daysPerPack) < Math.abs(LASTS_DAYS[best] - p.daysPerPack) ? k : best), 'week');
   }
-  return { name: p.name, icon: p.icon, packType: p.packType, packSize: p.packSize, unit: p.unit, lasts, perWeek: p.perWeek ?? 7, storage: p.storage, shelfLifeDays: p.shelfLifeDays ?? null, pantry: !!p.pantry, known: true };
+  return { name: p.name, nameEn: p.nameEn ?? '', nameEl: p.nameEl ?? '', icon: p.icon, packType: p.packType, packSize: p.packSize, unit: p.unit, lasts, perWeek: p.perWeek ?? 7, storage: p.storage, shelfLifeDays: p.shelfLifeDays ?? null, pantry: !!p.pantry, known: true };
 }
 
 function Chips({ items, value, onPick, grid }) {
@@ -47,6 +48,7 @@ export function ProductForm({ draft, set, onPickIcon, editName, hint }) {
   const isPiece = d.packType === 'piece';
   const isWeight = d.packType === 'weight';
   const needsContent = !isPiece && d.packType !== 'loaf';
+  const auto = editName ? autoNames({ name: d.name, icon: d.icon }) : null;
   const units = isWeight ? ['g', 'kg'] : ['g', 'kg', 'ml', 'l', 'pcs'];
 
   const pickPack = (packType) => {
@@ -119,6 +121,21 @@ export function ProductForm({ draft, set, onPickIcon, editName, hint }) {
           </div>
         )}
       </div>
+
+      {editName && (
+        <div class="card qblock">
+          <b>Назви для магазину</b>
+          <label class="name-field shop-name">
+            <span>Англійською</span>
+            <input lang="en" id="name-en" placeholder={auto?.en ?? '—'} value={d.nameEn ?? ''} onInput={(e) => set({ nameEn: e.currentTarget.value })} />
+          </label>
+          <label class="name-field shop-name">
+            <span>Грецькою</span>
+            <input lang="el" id="name-el" placeholder={auto?.el ?? '—'} value={d.nameEl ?? ''} onInput={(e) => set({ nameEl: e.currentTarget.value })} />
+          </label>
+          <span class="pantry-hint">Порожнє поле — підказка зі словника (сірим). Ваша назва її замінює.</span>
+        </div>
+      )}
 
       <div class="card qblock">
         <b>Це запас?</b>

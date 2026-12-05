@@ -496,3 +496,5 @@ button:disabled { cursor: default; }
 .item-hint.below::before { top: -5px; }
 .item-hint.above { animation-name: hint-in-up; }
 .item-hint.above::before { bottom: -5px; }
+.shop-name input { font-size: 16px; font-weight: 500; }
+.shop-name input::placeholder { color: #A3A8A4; font-weight: 500; }

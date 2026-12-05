@@ -35,6 +35,9 @@ export function parseProduct(r) {
     fat100: NUM(r.fat100),
     nutritionSource: r.nutritionSource ? String(r.nutritionSource) : undefined,
     gramsPerPiece: NUM(r.gramsPerPiece),
+    // назви для магазину (ядро 1.4.0)
+    nameEn: r.nameEn ? String(r.nameEn) : undefined,
+    nameEl: r.nameEl ? String(r.nameEl) : undefined,
   };
 }
 

@@ -13,3 +13,10 @@ describe('назви для магазину', () => {
     expect(foreignLine({ name: 'Щось', icon: 'cart' })).toBe('');
   });
 });
+
+describe('свої назви', () => {
+  it('замінюють словник, порожні — ні', () => {
+    expect(foreignLine({ name: 'Молоко', icon: 'milk', nameEn: 'Lactose-free milk', nameEl: '' })).toBe('Lactose-free milk · Γάλα');
+    expect(foreignLine({ name: 'Щось', icon: 'cart', nameEl: 'Κάτι' })).toBe('Κάτι');
+  });
+});

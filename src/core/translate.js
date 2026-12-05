@@ -48,8 +48,8 @@ const BY_NAME = [
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[’'`ʼ]/g, '’');
 
-/** { en, el } для товару або null. */
-export function foreignNames(p) {
+/** Назви зі словника: { en, el } або null. */
+export function autoNames(p) {
   const name = norm(p.name);
   const words = name.split(/[^\p{L}’]+/u).filter(Boolean);
   const has = (stem) => words.some((w) => w.startsWith(stem));
@@ -60,4 +60,12 @@ export function foreignNames(p) {
   return t ? { en: t[0], el: t[1] } : null;
 }
 
-export const foreignLine = (p) => { const f = foreignNames(p); return f ? `${f.en} · ${f.el}` : ''; };
+/** Назви для магазину: свої (поля nameEn/nameEl у товарі) або зі словника. */
+export function foreignNames(p) {
+  const auto = autoNames(p);
+  const en = String(p.nameEn ?? '').trim() || auto?.en || '';
+  const el = String(p.nameEl ?? '').trim() || auto?.el || '';
+  return en || el ? { en, el } : null;
+}
+
+export const foreignLine = (p) => { const f = foreignNames(p); return f ? [f.en, f.el].filter(Boolean).join(' · ') : ''; };
