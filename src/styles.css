@@ -400,7 +400,7 @@ button:disabled { cursor: default; }
 .label-row input.bad { outline: 2px solid var(--urgent); }
 .label-row i { width: 34px; font-style: normal; font-size: 14px; color: var(--muted); }
 .label-src { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
-.label-src.row-like { flex-direction: row; }
+.label-src.row-like { flex-direction: row; gap: 12px; }
 .label-src b { font-size: 16px; font-weight: 700; }
 .label-src small { font-size: 13px; color: var(--muted); }
 .label-src .tile { width: 52px; height: 52px; border-radius: 14px; }

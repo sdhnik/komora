@@ -27,8 +27,9 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
     setStep({ kind: 'loading', code });
     let off = null;
     let offline = false;
-    try { off = await fetchOff(code); } catch { offline = true; }
-    setStep({ kind: 'label', code, off, target: forProduct ?? null, offline });
+    let why = '';
+    try { off = await fetchOff(code); } catch (e) { offline = true; why = navigator.onLine ? (e?.message || 'помилка мережі') : 'немає інтернету'; }
+    setStep({ kind: 'label', code, off, target: forProduct ?? null, offline, why });
   };
 
   const onCode = async (raw) => {
@@ -69,7 +70,7 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
       <LabelForm
         key={step.code}
         title={step.off ? 'Знайдено' : 'З етикетки'}
-        sub={step.off ? 'Open Food Facts' : step.offline ? 'немає інтернету: введіть з етикетки' : 'штрихкоду немає в базі'}
+        sub={step.off ? `Open Food Facts · ${step.code}` : step.offline ? `${step.code} · ${step.why}: введіть з етикетки` : `${step.code} · немає в Open Food Facts`}
         off={step.off}
         target={step.target}
         fixed={fixed}
