@@ -1,0 +1,180 @@
+// Етикетки: поживність на 100 г, штрихкоди, типові значення й Open Food Facts.
+// Поля товару: barcode (кілька кодів через кому, різні марки), kcal100, protein100, carbs100, fat100,
+// nutritionSource (label | off | typical), gramsPerPiece (вага штуки для штучного, unit = pcs).
+// Один штрихкод належить одному товару.
+
+import { iconCategory } from './icons.js';
+
+/**
+ * Типові значення для товарів без етикетки (овочі, фрукти, яйця), за іконкою товару.
+ * [ккал, білки, вуглеводи, жири] на 100 г їстівної частини; piece — вага однієї штуки без шкірки, г.
+ * Джерело: середні значення USDA FoodData Central, округлені.
+ */
+const T = (kcal, protein, carbs, fat, piece = null) => ({ kcal, protein, carbs, fat, piece });
+export const TYPICAL = {
+  egg: T(143, 12.6, 0.7, 9.5, 55),
+  zucchini: T(17, 1.2, 3.1, 0.3, 200),
+  potato: T(77, 2, 17, 0.1, 150),
+  sweet_potato: T(86, 1.6, 20, 0.1, 200),
+  tomato: T(18, 0.9, 3.9, 0.2, 120),
+  cucumber: T(15, 0.7, 3.6, 0.1, 200),
+  carrot: T(41, 0.9, 9.6, 0.2, 70),
+  onion: T(40, 1.1, 9.3, 0.1, 110),
+  garlic: T(149, 6.4, 33, 0.5, 5),
+  avocado: T(160, 2, 8.5, 14.7, 150),
+  broccoli: T(34, 2.8, 6.6, 0.4, 300),
+  cabbage: T(25, 1.3, 5.8, 0.1, 1000),
+  pepper: T(26, 1, 6, 0.3, 150),
+  chili: T(40, 1.9, 8.8, 0.4, 15),
+  eggplant: T(25, 1, 5.9, 0.2, 300),
+  mushroom: T(22, 3.1, 3.3, 0.3, 20),
+  corn: T(86, 3.3, 19, 1.4, 150),
+  lettuce: T(15, 1.4, 2.9, 0.2, 300),
+  herbs: T(36, 2.9, 6.3, 0.8, 30),
+  ginger: T(80, 1.8, 18, 0.8, 50),
+  apple: T(52, 0.3, 14, 0.2, 180),
+  pear: T(57, 0.4, 15, 0.1, 170),
+  banana: T(89, 1.1, 23, 0.3, 120),
+  orange: T(47, 0.9, 12, 0.1, 150),
+  lemon: T(29, 1.1, 9.3, 0.3, 100),
+  peach: T(39, 0.9, 10, 0.3, 150),
+  kiwi: T(61, 1.1, 15, 0.5, 75),
+  mango: T(60, 0.8, 15, 0.4, 300),
+  pineapple: T(50, 0.5, 13, 0.1, 1000),
+  grapes: T(69, 0.7, 18, 0.2),
+  strawberry: T(32, 0.7, 7.7, 0.3),
+  blueberries: T(57, 0.7, 14, 0.3),
+  cherries: T(63, 1.1, 16, 0.2),
+  mixed_berries: T(45, 0.8, 11, 0.3),
+  watermelon: T(30, 0.6, 7.6, 0.2),
+  melon: T(34, 0.8, 8.2, 0.2),
+};
+
+export const typicalFor = (p) => TYPICAL[p.icon] ?? null;
+
+/** Поля товару з типових значень. */
+export function typicalFields(p) {
+  const t = typicalFor(p);
+  if (!t) return null;
+  const out = { kcal100: t.kcal, protein100: t.protein, carbs100: t.carbs, fat100: t.fat, nutritionSource: 'typical' };
+  if (p.unit === 'pcs' && t.piece && !p.gramsPerPiece) out.gramsPerPiece = t.piece;
+  return out;
+}
+
+export const hasNutrition = (p) => typeof p.kcal100 === 'number' && Number.isFinite(p.kcal100);
+export const isLive = (p) => !p.deleted && !p.archived;
+/** Їжа: побутові товари (мило, папір, засоби) етикетки не потребують. */
+export const isFood = (p) => iconCategory(p.icon) !== 'home';
+
+/** Коди товару. */
+export const codesOf = (p) => String(p.barcode ?? '').split(/[,\s]+/).map((c) => c.trim()).filter(Boolean);
+export const normCode = (code) => String(code ?? '').replace(/\D/g, '');
+
+/** Товар, якому належить код (видалені не рахуються, архівні — так: код за ними лишається). */
+export function findByCode(products, code) {
+  const c = normCode(code);
+  if (!c) return null;
+  return products.find((p) => !p.deleted && codesOf(p).includes(c)) ?? null;
+}
+
+export const withCode = (p, code) => {
+  const c = normCode(code);
+  const codes = codesOf(p);
+  return codes.includes(c) ? p.barcode ?? '' : [...codes, c].join(',');
+};
+export const withoutCode = (p, code) => codesOf(p).filter((c) => c !== normCode(code)).join(',');
+
+/** Короткий рядок для картки: «73 ккал · Б 8 · В 3,6 · Ж 2». */
+export function nutritionLine(p) {
+  if (!hasNutrition(p)) return null;
+  const n = (v) => (typeof v === 'number' ? String(Math.round(v * 10) / 10).replace('.', ',') : '—');
+  return `${n(p.kcal100)} ккал · Б ${n(p.protein100)} · В ${n(p.carbs100)} · Ж ${n(p.fat100)}`;
+}
+
+/** Що заповнити: товари без поживності, поділені на «типові» і «потрібна етикетка». */
+export function labelTodo(products, recipeUse = {}) {
+  const live = products.filter((p) => isLive(p) && isFood(p));
+  const missing = live.filter((p) => !hasNutrition(p));
+  const typical = missing.filter((p) => typicalFor(p));
+  const need = missing
+    .filter((p) => !typicalFor(p))
+    .map((p) => ({ product: p, recipes: recipeUse[p.id] ?? 0 }))
+    .sort((a, b) => b.recipes - a.recipes || a.product.name.localeCompare(b.product.name, 'uk'));
+  return { total: live.length, done: live.length - missing.length, typical, need };
+}
+
+/** Скільки рецептів Печі використовують кожен товар (з аркуша ingredients). */
+export function recipeUseOf(rows = []) {
+  const sets = new Map();
+  for (const r of rows) {
+    const pid = String(r.productId ?? '').trim();
+    if (!pid) continue;
+    if (!sets.has(pid)) sets.set(pid, new Set());
+    sets.get(pid).add(String(r.recipeId));
+  }
+  return Object.fromEntries([...sets].map(([k, v]) => [k, v.size]));
+}
+
+// ---------- Open Food Facts ----------
+
+const OFF_FIELDS = 'product_name,product_name_uk,generic_name,brands,nutriments,product_quantity,product_quantity_unit,quantity';
+export const offUrl = (code) => `https://world.openfoodfacts.org/api/v2/product/${normCode(code)}.json?fields=${OFF_FIELDS}`;
+
+const num = (v) => {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+const round1 = (v) => (v === null ? null : Math.round(v * 10) / 10);
+
+/** Відповідь OFF → { name, kcal100, protein100, carbs100, fat100, size, unit } або null, якщо товару немає. */
+export function parseOff(json) {
+  if (!json || json.status !== 1 || !json.product) return null;
+  const pr = json.product;
+  const n = pr.nutriments || {};
+  let kcal = num(n['energy-kcal_100g']);
+  if (kcal === null && num(n['energy_100g']) !== null) kcal = num(n['energy_100g']) / 4.184; // кДж → ккал
+  const name = [pr.product_name_uk || pr.product_name || pr.generic_name, pr.brands?.split(',')[0]?.trim()]
+    .filter(Boolean).join(' · ');
+  let size = num(pr.product_quantity);
+  let unit = String(pr.product_quantity_unit || '').toLowerCase();
+  if (!['g', 'ml'].includes(unit)) { size = null; unit = null; }
+  return {
+    name: name || 'Без назви',
+    kcal100: kcal === null ? null : Math.round(kcal),
+    protein100: round1(num(n.proteins_100g)),
+    carbs100: round1(num(n.carbohydrates_100g)),
+    fat100: round1(num(n.fat_100g)),
+    size,
+    unit,
+  };
+}
+
+/** Запит до OFF. null — товару в базі немає; помилка мережі кидається далі. */
+export async function fetchOff(code, fetcher = globalThis.fetch) {
+  const res = await fetcher(offUrl(code), { headers: { Accept: 'application/json' } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Open Food Facts: ${res.status}`);
+  return parseOff(await res.json());
+}
+
+/** Розмір з етикетки в одиницях товару (г/кг/мл/л) або null, якщо не порівнюється. */
+export function sizeInUnit(off, p) {
+  if (!off?.size || !off.unit) return null;
+  const base = { g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], l: ['ml', 1000] }[p.unit];
+  if (!base || base[0] !== off.unit) return null;
+  return Math.round((off.size / base[1]) * 1000) / 1000;
+}
+
+/** Найімовірніші товари для назви з етикетки: спільні основи слів, спершу без поживності. */
+export function suggestProducts(products, name, limit = 2) {
+  const words = (s) => String(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).map((w) => w.slice(0, 5));
+  const target = new Set(words(name));
+  return products
+    .filter(isLive)
+    .map((p) => ({ p, score: words(p.name).filter((w) => target.has(w)).length }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || Number(hasNutrition(a.p)) - Number(hasNutrition(b.p)))
+    .slice(0, limit)
+    .map((x) => x.p);
+}

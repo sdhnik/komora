@@ -1,6 +1,7 @@
 import { parseBought } from '../core/model.js';
 import { useState } from 'preact/hooks';
 import { Head, Ico, Tile } from './components.jsx';
+import { nutritionLine, codesOf } from '../core/nutrition.js';
 import { daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay } from './format.js';
 
 const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414' };
@@ -103,6 +104,17 @@ export function ProductScreen({ item, today, act, back, open }) {
               </>
             )}
           </b>
+        </div>
+      </div>
+
+      <div class="card params">
+        <button class="param-link" onClick={() => open('label', { id: p.id })}>
+          <span><span>Етикетка, на 100 г</span><b>{nutritionLine(p) ?? 'не заповнено'}</b></span>
+          <Ico name="chevron" size={16} color="#6E736F" width={2.2} />
+        </button>
+        <div>
+          <span>Штрихкоди</span>
+          <span class="codes"><b>{codesOf(p).length || '—'}</b><button class="link-btn" onClick={() => open('scan', { mode: 'attach', targetId: p.id })}>+ додати</button></span>
         </div>
       </div>
 

@@ -19,21 +19,22 @@ export function parseCooklog(r) {
   };
 }
 
-/** Грами → одиниці товару. Поштучне (pcs) — не рахуємо: грами в штуки не переводяться. */
+/** Грами → одиниці товару. Поштучне (pcs) — через вагу штуки (gramsPerPiece), без неї не рахуємо. */
 const PER_GRAM = { g: 1, kg: 0.001, ml: 1, l: 0.001 };
+const perGram = (p) => (p.unit === 'pcs' ? (p.gramsPerPiece > 0 ? 1 / p.gramsPerPiece : undefined) : PER_GRAM[p.unit]);
 
 /**
  * Скільки товару йде на готування: { start, byProduct: Map<productId, [{ date, amount }]> }.
  * start — дата першого запису журналу (з неї рахується вікно спостереження).
  */
 export function cookUsage(log = [], products = []) {
-  const unit = new Map(products.map((p) => [p.id, p.unit]));
+  const unit = new Map(products.map((p) => [p.id, perGram(p)]));
   const byProduct = new Map();
   let start = null;
   for (const e of log) {
     if (!start || e.date < start) start = e.date;
     for (const u of e.used) {
-      const k = PER_GRAM[unit.get(u.productId)];
+      const k = unit.get(u.productId);
       if (!k) continue;
       if (!byProduct.has(u.productId)) byProduct.set(u.productId, []);
       byProduct.get(u.productId).push({ date: e.date, amount: u.grams * k });

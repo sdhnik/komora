@@ -366,3 +366,94 @@ button:disabled { cursor: default; }
 .sheet-link:visited { color: var(--accent-ink); }
 .sheet-link:active { opacity: .6; }
 .sheet-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Етикетки й сканер (етап 3) */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.btn-big.with-ico { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.btn-big.mid { height: 52px; font-size: 16px; border-radius: 16px; }
+.btn-soft.flat { box-shadow: none; background: var(--soft); }
+.btn-chip { border: 2px solid transparent; border-radius: 12px; background: var(--soft); font-weight: 600; font-size: 14px; min-height: 44px; padding: 0 10px; }
+.btn-chip.on { border-color: var(--accent); background: var(--accent-soft); }
+.btn-chip.on-soft { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; font-size: 15px; height: 46px; }
+.labels-banner { border: 0; width: 100%; text-align: left; color: inherit; font: inherit; }
+.labels-banner .bar { margin-top: 8px; }
+.mini-row, .label-item, .pick-opt, .sheet-prod, .row-like { display: flex; align-items: center; gap: 10px; }
+.mini-row .tile, .label-item .tile, .pick-opt .tile, .pick-list .tile { width: 40px; height: 40px; border-radius: 12px; }
+.mini-row .tile img, .label-item .tile img, .pick-opt .tile img, .pick-list .tile img { width: 30px; height: 30px; }
+.mini-row > span, .label-item > span, .pick-opt > span, .sheet-prod > span, .row-like > span { flex: 1; min-width: 0; text-align: left; }
+.mini-row b, .label-item b, .pick-opt b, .pick-list b { display: block; font-size: 15px; font-weight: 600; }
+.mini-row small, .label-item small, .pick-opt small, .pick-list small { display: block; font-size: 12px; color: var(--muted); }
+.label-item { position: relative; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 8px 8px 8px 10px; }
+.label-item .tile, .label-item > span { pointer-events: none; position: relative; z-index: 1; }
+.label-item .round { position: relative; z-index: 1; }
+.pick-opt { border: 2px solid transparent; border-radius: 14px; background: var(--soft); padding: 8px; font: inherit; color: inherit; }
+.pick-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.pick-list { display: flex; flex-direction: column; }
+.pick-list button { border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--line); text-align: left; }
+.pick-list button > span { flex: 1; min-width: 0; }
+.label-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.label-head b { font-size: 15px; font-weight: 700; }
+.label-head small { font-size: 12px; color: var(--muted); }
+.label-row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.label-row span { flex: 1; font-size: 15px; }
+.label-row input { width: 92px; height: 40px; border: 0; border-radius: 10px; background: var(--soft); text-align: right; padding: 0 10px; font-size: 17px; font-weight: 700; }
+.label-row input.bad { outline: 2px solid var(--urgent); }
+.label-row i { width: 34px; font-style: normal; font-size: 14px; color: var(--muted); }
+.label-src { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.label-src.row-like { flex-direction: row; }
+.label-src b { font-size: 16px; font-weight: 700; }
+.label-src small { font-size: 13px; color: var(--muted); }
+.label-src .tile { width: 52px; height: 52px; border-radius: 14px; }
+.label-src .tile img { width: 38px; height: 38px; }
+.param-link { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; display: flex; align-items: center; gap: 12px; padding: 12px 0; text-align: left; font: inherit; color: inherit; }
+.param-link > span { flex: 1; display: flex; flex-direction: column; }
+.param-link > span > span { font-size: 14px; color: var(--muted); }
+.param-link b { font-size: 15px; font-weight: 600; }
+.params .codes { display: flex; align-items: center; gap: 4px; }
+.params .codes .link-btn { padding: 0 0 0 8px; }
+.add-opt { border: 0; border-radius: 16px; background: var(--soft); display: flex; align-items: center; gap: 12px; padding: 12px; min-height: 72px; text-align: left; font: inherit; color: inherit; }
+.add-opt > span:first-child { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex: none; }
+.add-opt b { display: block; font-size: 16px; font-weight: 600; }
+.add-opt small { font-size: 13px; color: var(--muted); }
+.sheet-prod .tile { width: 56px; height: 56px; border-radius: 16px; }
+.sheet-prod .tile img { width: 40px; height: 40px; }
+.sheet-prod b { display: block; font-size: 17px; font-weight: 700; }
+.sheet-prod small { font-size: 13px; color: var(--muted); }
+.sheet-prod small.ok { color: var(--stock-ink); font-weight: 600; }
+.buy-qty { display: flex; align-items: center; justify-content: space-between; background: var(--soft); border-radius: 14px; padding: 6px 6px 6px 14px; font-size: 15px; }
+
+.scan-screen { background: radial-gradient(120% 80% at 50% 40%, #4A4F4B 0%, #222523 70%, #161817 100%); color: #fff; min-height: 100vh; min-height: 100dvh; max-width: none; }
+.scan-screen > * { width: 100%; max-width: 448px; margin-left: auto; margin-right: auto; }
+.scan-screen .head-title small { color: rgba(255, 255, 255, .75); }
+.round.glass { background: rgba(255, 255, 255, .16); box-shadow: none; }
+.scanner { position: relative; flex: 1; min-height: 300px; border-radius: 24px; overflow: hidden; background: #111; display: grid; place-items: center; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-frame { position: relative; width: 78%; max-width: 300px; aspect-ratio: 290 / 180; }
+.scan-frame i { position: absolute; width: 36px; height: 36px; border: 4px solid var(--accent); }
+.scan-frame i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 14px 0 0 0; }
+.scan-frame i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 14px 0 0; }
+.scan-frame i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 14px; }
+.scan-frame i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 14px 0; }
+.scan-frame b { position: absolute; left: 8%; right: 8%; top: 50%; height: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+.scan-error { position: absolute; left: 16px; right: 16px; bottom: 16px; font-size: 14px; text-align: center; background: rgba(0, 0, 0, .55); border-radius: 14px; padding: 10px 12px; }
+.scan-torch { position: absolute; right: 12px; top: 12px; background: rgba(255, 255, 255, .16); box-shadow: none; }
+.scan-torch.on { background: #fff; }
+.scan-hint { text-align: center; font-size: 15px; font-weight: 600; }
+.scan-note { background: #fff; color: var(--ink); border-radius: 14px; padding: 10px 14px; font-size: 14px; font-weight: 600; text-align: center; }
+.scan-last { background: rgba(255, 255, 255, .12); border-radius: 16px; padding: 8px 8px 8px 10px; display: flex; align-items: center; gap: 10px; }
+.scan-last .tile { width: 36px; height: 36px; border-radius: 10px; }
+.scan-last .tile img { width: 26px; height: 26px; }
+.scan-last > span { flex: 1; min-width: 0; font-size: 14px; }
+.scan-last b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scan-last small { font-size: 12px; color: rgba(255, 255, 255, .75); }
+.scan-last button { border: 0; background: transparent; color: #FFB79E; font-weight: 600; font-size: 14px; height: 44px; padding: 0 6px; }
+.btn-white { border: 0; border-radius: 18px; background: #fff; color: var(--ink); font-weight: 700; font-size: 16px; height: 52px; }
+.digits { display: flex; gap: 8px; }
+.digits label { flex: 1; }
+.digits input { width: 100%; height: 48px; border: 0; border-radius: 14px; padding: 0 14px; font-size: 18px; font-weight: 600; letter-spacing: .04em; }
+.digits .btn { height: 48px; }
+.scan-link { border: 0; background: transparent; color: #fff; font-size: 15px; font-weight: 600; padding: 10px; text-decoration: underline; text-underline-offset: 3px; }
+.scan-screen .sheet { color: var(--ink); }
+.labels-banner .btn { display: grid; place-items: center; }
+.row-like > span b, .row-like > span small { display: block; }
+.params .param-link b { text-align: left; }

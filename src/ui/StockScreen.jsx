@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Head, Ico, SyncButton, Tile } from './components.jsx';
 import { daysLabel, isUrgent, plural, dayMonth } from './format.js';
+import { labelTodo } from '../core/nutrition.js';
 
 const GROUPS = [
   ['now', 'Цього тижня', '#FF6A3D'],
@@ -36,6 +37,9 @@ function Row({ x, color, onBuy, onOpen }) {
 export function StockScreen({ week, data, pending, sync, account, act, open }) {
   const [q, setQ] = useState('');
   const [showArchive, setShowArchive] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const labels = labelTodo(data.products, data.recipeUse);
+  const labelsLeft = labels.typical.length + labels.need.length;
   const query = q.trim().toLowerCase();
   const match = (x) => !query || x.product.name.toLowerCase().includes(query);
   const learning = week.items.filter((x) => x.state.status === 'learning').length;
@@ -57,10 +61,22 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
           <Ico name="search" size={18} color="#6E736F" width={2} />
           <input type="search" placeholder="Пошук" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         </label>
-        <button class="round dark" aria-label="Додати товари" onClick={() => open('add')}>
+        <button class="round dark" aria-label="Додати товари" aria-haspopup="dialog" onClick={() => setAdding(true)}>
           <Ico name="plus" size={18} color="#fff" width={2.2} />
         </button>
       </div>
+
+      {!query && labelsLeft > 0 && labels.total > 0 && (
+        <button class="card banner labels-banner" onClick={() => open('labels')}>
+          <div class="banner-ico"><Ico name="tag" color="#FF6A3D" width={2} /></div>
+          <div class="banner-text">
+            <b>Етикетки</b>
+            <small>заповнено {labels.done} з {labels.total}</small>
+            <div class="bar"><i style={{ width: `${Math.round((labels.done / labels.total) * 100)}%`, background: 'var(--accent)' }} /></div>
+          </div>
+          <span class="btn">Почати</span>
+        </button>
+      )}
 
       {!query && learning > 0 && (
         <div class="card learn">
@@ -109,6 +125,23 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
         </>
       )}
       </div>
+      {adding && (
+        <div class="sheet-wrap" onClick={(e) => e.target === e.currentTarget && setAdding(false)}>
+          <div class="sheet sheet-auto" role="dialog" aria-label="Додати">
+            <div class="sheet-handle" />
+            <div class="sheet-head"><b>Додати</b></div>
+            <button class="add-opt" onClick={() => { setAdding(false); open('scan', { mode: 'add' }); }}>
+              <span style={{ background: '#FFEDE5' }}><Ico name="scan" size={24} color="#FF6A3D" width={2} /></span>
+              <span><b>Сканувати штрихкод</b><small>знайде товар або додасть новий разом з етикеткою</small></span>
+            </button>
+            <button class="add-opt" onClick={() => { setAdding(false); open('add'); }}>
+              <span style={{ background: '#E8F3E5' }}><Ico name="rows" size={24} color="#2E7D57" width={2} /></span>
+              <span><b>Ввести назви</b><small>кілька товарів списком</small></span>
+            </button>
+            <button class="btn-ghost" onClick={() => setAdding(false)}>Скасувати</button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

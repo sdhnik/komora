@@ -103,7 +103,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
         left={<SyncButton pending={pending} connected={!!account.sheetId} status={sync.status} onClick={() => (!account.sheetId ? open('settings') : sync.status === 'auth' ? act.signIn().catch((e) => act.later(e.message)) : act.syncNow())} />}
         title="Список"
         sub={longDate(week.today)}
-        right={<button class="round" aria-label="Налаштування" onClick={() => open('settings')}><Ico name="gear" /></button>}
+        right={<button class="round dark" aria-label="Сканувати в магазині" onClick={() => open('scan', { mode: 'shop' })}><Ico name="scan" color="#fff" /></button>}
       />
 
       {week.check.length > 0 && (

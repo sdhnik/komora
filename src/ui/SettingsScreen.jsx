@@ -14,7 +14,7 @@ const when = (iso) => {
 
 const DAYS = [[1, 'Пн', 'Понеділок'], [2, 'Вт', 'Вівторок'], [3, 'Ср', 'Середа'], [4, 'Чт', 'Четвер'], [5, 'Пт', 'Пʼятниця'], [6, 'Сб', 'Субота'], [7, 'Нд', 'Неділя']];
 
-export function SettingsScreen({ data, pending, sync, account, act, back }) {
+export function SettingsScreen({ data, pending, sync, account, act, back, open }) {
   const s = data.settings;
   const [sureRestore, setSureRestore] = useState(null);
   const [sureWipe, setSureWipe] = useState(false);
@@ -104,6 +104,14 @@ export function SettingsScreen({ data, pending, sync, account, act, back }) {
           )}
         </div>
       )}
+
+      <h2 class="set-title">Каталог</h2>
+      <div class="card set-list">
+        <button onClick={() => open('labels')}>
+          <Ico name="tag" size={22} width={1.8} />
+          <span><b>Етикетки</b><small>Калорії, білки, вуглеводи, жири і штрихкоди товарів</small></span>
+        </button>
+      </div>
 
       <h2 class="set-title">Резервна копія</h2>
       <div class="card set-list">

@@ -16,6 +16,11 @@ const P = {
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   download: <path d="M12 4v11M8 11l4 4 4-4M5 20h14" />,
   upload: <path d="M12 20V9M8 13l4-4 4 4M5 4h14" />,
+  scan: <><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3" /><path d="M8 9v6M11 9v6M14 9v6M16.5 9v6" /></>,
+  tag: <><path d="M3 12V4h8l9 9-8 8z" /><circle cx="7.5" cy="8.5" r="1.5" /></>,
+  torch: <path d="M8 3h8l-1 5H9zM9 8l1 13h4l1-13" />,
+  rows: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>,
+  chevron: <path d="M9 5l7 7-7 7" />,
   cabinet: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M5 10h14M9 6.5h1.5M9 13.5v3" /></>,
 };
 

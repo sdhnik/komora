@@ -161,6 +161,7 @@ export const hasIcon = (id) => Boolean(byId[id]);
 export const iconUrl = (id) => `${import.meta.env?.BASE_URL ?? '/'}icons/items/${byId[id] ? id : FALLBACK_ICON}.webp`;
 export const iconTint = (id) => tintOf[byId[id]?.category] ?? tintOf.other;
 export const iconLabel = (id) => byId[id]?.label ?? '';
+export const iconCategory = (id) => byId[id]?.category ?? 'other';
 
 const norm = (s) => ` ${(s || '').toLowerCase().replace(/[’`ʼ]/g, "'").replace(/[^\p{L}\p{N}']+/gu, ' ').trim()} `;
 const PHRASES = ICONS.flatMap((i) => i.keywords.map((k) => [norm(k), i.id])).sort((a, b) => b[0].length - a[0].length);

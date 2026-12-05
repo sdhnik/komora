@@ -16,6 +16,11 @@ import { SettingsScreen } from './SettingsScreen.jsx';
 import { AddScreen } from './AddScreen.jsx';
 import { EditScreen } from './EditScreen.jsx';
 import { WelcomeScreen } from './WelcomeScreen.jsx';
+import { ScanScreen } from './ScanScreen.jsx';
+import { LabelsScreen, LabelScreen } from './LabelsScreen.jsx';
+import { guessProduct } from '../core/catalog.js';
+import { draftToProduct } from './ProductForm.jsx';
+import { withCode, withoutCode } from '../core/nutrition.js';
 
 // Маршрут: вкладка (list | stock) + необов'язковий екран поверх неї.
 // Екрани поверх кладуться в history, тож системна кнопка «назад» на Android працює.
@@ -144,6 +149,13 @@ export function App() {
     window.scrollTo(0, 0);
   };
   const open = (screen, extra = {}) => navigate({ tab: route.tab, screen, ...extra });
+  // Замінити поточний екран, не додаючи кроку в історію (сканер → картка товару).
+  const replace = (screen, extra = {}) => {
+    const next = { tab: route.tab, screen, ...extra };
+    history.replaceState({ route: next }, '');
+    setRoute(next);
+    window.scrollTo(0, 0);
+  };
   const back = () => (history.state?.route?.screen ? history.back() : setRoute({ tab: route.tab }));
   const setTab = (tab) => {
     history.replaceState({ route: { tab } }, '');
@@ -228,6 +240,44 @@ export function App() {
       for (const fields of list) await saveProduct(fields);
       await reload();
     },
+    // ---------- етикетки ----------
+    saveLabel: async (p, fields, code = null) => {
+      const saved = await saveProduct({ ...p, ...fields, barcode: code ? withCode(p, code) : p.barcode ?? '' });
+      await reload();
+      return saved;
+    },
+    createFromLabel: async (name, fields, code, off) => {
+      const guess = guessProduct(name);
+      const draft = { name, ...guess };
+      if (off?.size && off.unit && !['piece', 'loaf'].includes(guess.packType)) Object.assign(draft, { packSize: off.size, unit: off.unit, packType: guess.packType === 'weight' ? 'package' : guess.packType });
+      const saved = await saveProduct({ ...draftToProduct(draft), ...fields, barcode: code ? String(code) : '' });
+      await reload();
+      showToast(`Додано: ${name}`);
+      return saved;
+    },
+    undoLabel: async (p, before) => {
+      if (before) await saveProduct(before);
+      else await deleteProduct(p.id);
+      await reload();
+    },
+    attachCode: async (p, code, { quiet = false } = {}) => {
+      const saved = await saveProduct({ ...p, barcode: withCode(p, code) });
+      await reload();
+      if (!quiet) showToast(`Штрихкод додано: ${p.name}`);
+      return saved;
+    },
+    moveCode: async (from, to, code) => {
+      await saveProduct({ ...from, barcode: withoutCode(from, code) });
+      const saved = await saveProduct({ ...to, barcode: withCode(to, code) });
+      await reload();
+      showToast(`Штрихкод перенесено: ${to.name}`);
+      return saved;
+    },
+    acceptTypical: async (pairs) => {
+      for (const [p, f] of pairs) await saveProduct({ ...p, ...f });
+      await reload();
+      showToast(`Заповнено: ${pairs.length}`);
+    },
     saveEdit: async (p, fields) => {
       await saveProduct({ ...p, ...fields });
       await reload();
@@ -265,7 +315,7 @@ export function App() {
     return { product: p, state, ...forecast(p, state, data.settings, today) };
   };
 
-  const common = { week, data, today, pending, sync, account, act, open, back };
+  const common = { week, data, today, pending, sync, account, act, open, back, replace };
   let screen;
   if (!data.settings.welcomed && data.products.length === 0 && route.screen !== 'add') {
     return (
@@ -280,6 +330,9 @@ export function App() {
   else if (route.screen === 'check') screen = <CheckScreen {...common} />;
   else if (route.screen === 'product') screen = <ProductScreen {...common} item={itemFor(route.id)} />;
   else if (route.screen === 'settings') screen = <SettingsScreen {...common} />;
+  else if (route.screen === 'labels') screen = <LabelsScreen {...common} />;
+  else if (route.screen === 'label') screen = <LabelScreen {...common} key={route.id} item={itemFor(route.id)} />;
+  else if (route.screen === 'scan') screen = <ScanScreen {...common} key={`${route.mode}-${route.targetId ?? ''}`} mode={route.mode} targetId={route.targetId} refresh={route.refresh} />;
   else if (route.tab === 'stock') screen = <StockScreen {...common} />;
   else screen = <ListScreen {...common} session={session} />;
 

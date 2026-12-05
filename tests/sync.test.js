@@ -68,6 +68,24 @@ describe('синхронізація з «Господою»', () => {
     expect((await loadAll()).products).toHaveLength(0);
   });
 
+  it('етикетка й кілька штрихкодів проходять через таблицю, рецепти Печі рахуються', async () => {
+    const p = await saveProduct({ name: 'Яйця', icon: 'egg', packType: 'tray', packSize: 10, unit: 'pcs', daysPerPack: 14, storage: 'fridge',
+      barcode: '4820000000001,4820000000002', kcal100: 143, protein100: 12.6, carbs100: 0.7, fat100: 9.5, nutritionSource: 'typical', gramsPerPiece: 55 });
+    await h.append('ingredients', { recipeId: 'r1', productId: p.id, grams: '110' });
+    await h.append('ingredients', { recipeId: 'r1', productId: p.id, grams: '55' });
+    await h.append('ingredients', { recipeId: 'r2', productId: p.id, grams: '55' });
+    await h.sync();
+    await syncNow(h);
+    expect(g.table(sheet, 'products')[0]).toMatchObject({ barcode: '4820000000001,4820000000002', kcal100: '143', gramsPerPiece: '55', nutritionSource: 'typical' });
+
+    await h.upsert('products', { ...g.table(sheet, 'products')[0], kcal100: '150', updatedAt: '2999-01-01T00:00:00.000Z' });
+    await h.sync();
+    await syncNow(h);
+    const { products, recipeUse } = await loadAll();
+    expect(products[0]).toMatchObject({ kcal100: 150, protein100: 12.6, gramsPerPiece: 55, barcode: '4820000000001,4820000000002' });
+    expect(recipeUse[p.id]).toBe(2);
+  });
+
   it('без зв’язку зміни чекають у черзі', async () => {
     await saveProduct({ name: 'Хліб', packType: 'loaf', packSize: 1, unit: 'pcs', daysPerPack: 3, storage: 'cupboard' });
     g.offline = true;
