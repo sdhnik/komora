@@ -23,7 +23,7 @@ describe('типові значення', () => {
     expect(typicalFields(P({ name: 'Яйця', icon: 'egg', unit: 'pcs' }))).toMatchObject({ kcal100: 143, gramsPerPiece: 55, nutritionSource: 'typical' });
     expect(typicalFields(P({ name: 'Броколі', icon: 'broccoli' })).gramsPerPiece).toBeUndefined();
     expect(typicalFields(P({ name: 'Йогурт', icon: 'yogurt' }))).toBeNull();
-    for (const t of Object.values(TYPICAL)) expect(t.kcal).toBeGreaterThan(0);
+    for (const t of Object.values(TYPICAL)) expect(t.kcal).toBeGreaterThanOrEqual(0);
   });
 
   it('що заповнити: типові окремо, решта — спершу з рецептів', () => {

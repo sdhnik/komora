@@ -471,3 +471,4 @@ button:disabled { cursor: default; }
 .key-edit small { font-size: 12.5px; color: var(--muted); }
 .key-edit small a { color: var(--accent-ink); }
 .key-edit input { height: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font: inherit; color: var(--ink); background: #fff; }
+.photo-btn { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; }

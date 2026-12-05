@@ -97,6 +97,12 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
           </span>
         </label>
       )}
+      {off?.kcal100 == null && p && typicalFor(p) && (
+        <button class="card photo-btn" onClick={() => { const t = typicalFor(p); setVals({ kcal100: str(t.kcal), protein100: str(t.protein), carbs100: str(t.carbs), fat100: str(t.fat) }); }}>
+          <span class="tile soft"><Ico name="tag" size={22} width={1.9} /></span>
+          <span><b>Таблиці немає?</b><small>Взяти типові значення для «{p.name}»: {typicalFor(p).kcal} ккал</small></span>
+        </button>
+      )}
       <div class="card qblock">
         <div class="label-head"><b>На 100 г</b><small>{off ? 'звірте з етикеткою' : 'колонка «100 г» на етикетці'}</small></div>
         {ROWS.map(([k, label, unit]) => (
