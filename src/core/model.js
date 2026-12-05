@@ -4,6 +4,7 @@
 
 import { CHECK_DAYS, LEARN, OVERDUE_DAYS, COOK } from './constants.js';
 import { daysBetween, nextShoppingDay, addDays } from './dates.js';
+import { menuFilter } from './menu.js';
 
 /** Початкова швидкість споживання r, одиниць `unit` на день. */
 export function initialRate(p) {
@@ -185,28 +186,32 @@ const STORAGE_ORDER = { cupboard: 0, fridge: 1, freezer: 2 };
 
 /**
  * Усе, що потрібно головним екранам: стан кожного товару, список на тиждень і перевірка.
+ * menu — меню тижня з Печі (menuUseOf): товари страв без дня не йдуть у список і перевірку,
+ * а лежать окремо в offMenu.
  */
-export function buildWeek(products, events, settings, today, usage = null) {
+export function buildWeek(products, events, settings, today, usage = null, menu = null) {
   const { trip, H } = horizon(today, settings);
+  const off = menuFilter(menu);
   const items = products
     .filter((p) => !p.archived)
     .map((p) => {
       const state = replay(p, events, today, cookOf(usage, p.id));
-      return { product: p, state, ...forecast(p, state, settings, today) };
+      return { product: p, state, ...forecast(p, state, settings, today), offMenu: off(p) };
     });
 
   const byDays = (a, b) => (a.days ?? -1) - (b.days ?? -1);
-  const list = items.filter((x) => x.group === 'now').sort(byDays);
+  const list = items.filter((x) => x.group === 'now' && !x.offMenu).sort(byDays);
+  const offMenu = items.filter((x) => x.group === 'now' && x.offMenu).sort(byDays);
   const check = items
-    .filter((x) => x.checkReason)
+    .filter((x) => x.checkReason && !x.offMenu)
     .sort((a, b) => STORAGE_ORDER[a.product.storage] - STORAGE_ORDER[b.product.storage] || byDays(a, b));
   const groups = {
-    now: list,
+    now: items.filter((x) => x.group === 'now').sort(byDays), // «Запаси» показують усе, і поза меню
     next: items.filter((x) => x.group === 'next').sort(byDays),
     stock: items.filter((x) => x.group === 'stock').sort(byDays),
     unknown: items.filter((x) => x.group === 'unknown'),
   };
   const known = items.filter((x) => x.state.status === 'known').length;
 
-  return { today, trip, H, items, list, check, groups, known, total: items.length };
+  return { today, trip, H, items, list, offMenu, check, groups, known, total: items.length };
 }

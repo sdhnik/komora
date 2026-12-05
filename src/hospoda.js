@@ -1,5 +1,12 @@
 // Ядро Господи: вхід через Google і таблиця «Господа» (спільна з Піччю й Безміном).
-import { createHospoda } from 'hospoda-core';
+import { createHospoda, TABS } from 'hospoda-core';
 
 export { AuthNeeded } from 'hospoda-core';
-export const hospoda = createHospoda({ app: 'komora' });
+// Колонки, яких ще немає в схемі ядра (outsideRecipes — з ядра 1.7.0): додаються в кінець, повтори відкидаються.
+function withCols(tabs, extra) {
+  const out = { ...tabs };
+  for (const [tab, cols] of Object.entries(extra)) out[tab] = [...tabs[tab], ...cols.filter((c) => !tabs[tab].includes(c))];
+  return out;
+}
+
+export const hospoda = createHospoda({ app: 'komora', tabs: withCols(TABS, { products: ['outsideRecipes'] }) });

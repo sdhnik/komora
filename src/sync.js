@@ -5,6 +5,7 @@
 import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents } from './db.js';
 import { parseCooklog } from './core/cooklog.js';
 import { recipeUseOf, normCode } from './core/nutrition.js';
+import { menuUseOf } from './core/menu.js';
 import { AuthNeeded } from 'hospoda-core';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
@@ -27,6 +28,7 @@ export function parseProduct(r) {
     deleted: BOOL(r.deleted),
     updatedAt: String(r.updatedAt || ''),
     pantry: BOOL(r.pantry),
+    outsideRecipes: BOOL(r.outsideRecipes), // купую й поза рецептами: лишається в списку, навіть коли страв немає в меню
     // етикетки (етап 3)
     barcode: String(r.barcode ?? '').split(/[,\s]+/).map(normCode).filter(Boolean).join(','),
     kcal100: NUM(r.kcal100),
@@ -79,13 +81,15 @@ export async function syncNow(h) {
   await h.sync();
 
   // 2. Забрати все з таблиці (злиття за id, тож повтор нічого не дублює).
-  const res = await h.read(['products', 'events', 'cooklog', 'ingredients']);
+  const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes']);
   const events = (res.events || []).filter((r) => r.id).map(parseEvent);
   const products = (res.products || []).filter((r) => r.id).map(parseProduct);
   const merged = await mergeRemote(events, products);
 
   // Скільки рецептів Печі використовують товар: «Етикетки» спершу показують ці товари.
   if (res.ingredients) await setMeta('recipeUse', recipeUseOf(res.ingredients));
+  // Меню тижня: товари страв, що стоять на днях «Тижня» в Печі.
+  if (res.ingredients && res.recipes) await setMeta('menuUse', menuUseOf(res.recipes, res.ingredients));
 
   // Журнал готування Печі: швидкість споживання і «Немає вдома» → «закінчилось».
   const known = (await getMeta('cooklog')) || [];

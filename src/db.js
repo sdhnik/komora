@@ -39,16 +39,17 @@ const nextSeq = () => { let n = Date.now() * 1000; if (n <= lastSeq) n = lastSeq
 
 export async function loadAll() {
   const db = await openKomora();
-  const [products, events, settings, cooklog, recipeUse] = await Promise.all([
+  const [products, events, settings, cooklog, recipeUse, menuUse] = await Promise.all([
     db.getAll('products'),
     db.getAll('events'),
     db.get('meta', 'settings'),
     db.get('meta', 'cooklog'),
     db.get('meta', 'recipeUse'),
+    db.get('meta', 'menuUse'),
   ]);
   const live = products.filter((p) => !p.deleted);
   events.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-  return { products: live, events, settings: { ...DEFAULT_SETTINGS, ...settings }, cooklog: cooklog || [], recipeUse: recipeUse || {} };
+  return { products: live, events, settings: { ...DEFAULT_SETTINGS, ...settings }, cooklog: cooklog || [], recipeUse: recipeUse || {}, menuUse: menuUse || null };
 }
 
 /** Записує подію і ставить її в чергу на синхронізацію. Повертає подію. */

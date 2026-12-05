@@ -131,7 +131,7 @@ export function App() {
   }, [pending, account.sheetId, account.signedIn]);
 
   const usage = useMemo(() => data && cookUsage(data.cooklog, data.products), [data]);
-  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage), [data, today, usage]);
+  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage, data.menuUse), [data, today, usage]);
 
   // Що куплено в цей похід: з суботи перед днем покупок, а посеред тижня — за сьогодні.
   const session = useMemo(() => {

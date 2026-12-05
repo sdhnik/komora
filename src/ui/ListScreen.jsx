@@ -116,8 +116,11 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
     return n;
   };
   const [showBought, setShowBought] = useState(false);
+  const [showOff, setShowOff] = useState(false);
   const boughtIds = new Set(session.map((x) => x.product.id));
   const list = week.list.filter((x) => !boughtIds.has(x.product.id));
+  // Товари страв, яких немає в меню тижня (Піч, «Тиждень»): згорнуто, купити можна й звідси.
+  const offMenu = (week.offMenu ?? []).filter((x) => !boughtIds.has(x.product.id));
   const total = list.length + session.length;
   const empty = data.products.length === 0;
   // Картки, що з'явились після першого показу (наприклад, після «Скасувати»), в'їжджають назад.
@@ -183,6 +186,26 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       )}
       {!empty && list.length === 0 && (
         <div class="card empty">{session.length ? 'Усе куплено. До наступної неділі!' : week.check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
+      )}
+
+      {offMenu.length > 0 && (
+        <>
+          <button class="collapse" aria-expanded={showOff} onClick={() => setShowOff(!showOff)}>
+            <span>Не в меню цього тижня · {offMenu.length}</span><small>{showOff ? 'згорнути' : 'показати'}</small>
+          </button>
+          {showOff && offMenu.map((x) => (
+            <ItemCard
+              key={x.product.id}
+              x={x}
+              packs={packsOf(x)}
+              size={sizeFor[x.product.id] ?? x.product.packSize}
+              setPacks={(n) => setPacksFor({ ...packsFor, [x.product.id]: n })}
+              onSize={() => setSizing(x)}
+              onBuy={act.buy}
+              onOpen={() => open('product', { id: x.product.id })}
+            />
+          ))}
+        </>
       )}
 
       {session.length > 0 && (

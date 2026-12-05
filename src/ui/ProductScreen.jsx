@@ -1,3 +1,4 @@
+import { menuStatus } from '../core/menu.js';
 import { parseBought } from '../core/model.js';
 import { useState } from 'preact/hooks';
 import { Head, Ico, Tile } from './components.jsx';
@@ -17,10 +18,11 @@ function describe(e, p, today) {
   return { date, title: e.type, note: '' };
 }
 
-export function ProductScreen({ item, today, act, back, open }) {
+export function ProductScreen({ item, data, today, act, back, open }) {
   const [menu, setMenu] = useState(false);
   const [refine, setRefine] = useState(false);
   const [sure, setSure] = useState(false);
+  const menuInfo = item && menuStatus(data?.menuUse, item.product.id);
   if (!item) {
     return (
       <main class="screen no-tabs">
@@ -108,6 +110,23 @@ export function ProductScreen({ item, today, act, back, open }) {
           </b>
         </div>
       </div>
+
+      {menuInfo && (
+        <div class="card qblock">
+          <b>Купую й поза рецептами?</b>
+          <div class="chips">
+            {[[true, 'Так'], [false, 'Лише для страв']].map(([v, label]) => (
+              <button key={label} class={!!p.outsideRecipes === v ? 'on' : ''} aria-pressed={!!p.outsideRecipes === v} onClick={() => !!p.outsideRecipes !== v && act.saveEdit(p, { outsideRecipes: v })}>{label}</button>
+            ))}
+          </div>
+          <span class="pantry-hint">
+            {p.outsideRecipes ? 'Товар у списку завжди, як звичайний.'
+              : !menuInfo.active ? 'У «Тижні» Печі ще немає страв з днями, тож товар у списку як звичайний.'
+              : menuInfo.inMenu ? 'Є в стравах меню цього тижня, тож товар у списку.'
+              : 'Його страв немає в меню цього тижня: товар у списку згорнуто в «Не в меню».'}
+          </span>
+        </div>
+      )}
 
       <div class="card params">
         <button class="param-link" onClick={() => open('label', { id: p.id })}>
