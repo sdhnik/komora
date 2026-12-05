@@ -1,5 +1,6 @@
 import { parseBought } from '../core/model.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { Head, Ico, SyncButton, Tile, Stepper } from './components.jsx';
 import { addDays } from '../core/dates.js';
 import { foreignLine } from '../core/translate.js';
@@ -32,12 +33,23 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
   const [hint, setHint] = useState(false);
   const foreign = foreignLine(p);
   // Довгий натиск: підказка з англійською й грецькою назвою (з неї — у картку товару); без перекладу — одразу картка.
-  const press = useLongPress(() => { if (foreign) { if (navigator.vibrate) navigator.vibrate(10); setHint(true); } else onOpen(); });
+  const card = useRef(null);
+  // Підказка під карткою, а якщо знизу не вміщається (таб-бар) — над нею. Позиція фіксована, щоб не обрізалась.
+  const showHint = () => {
+    const r = card.current.getBoundingClientRect();
+    const H = 56, gap = 6, bottomBar = 96;
+    const below = r.bottom + gap + H <= window.innerHeight - bottomBar;
+    setHint({ left: r.left + 8, width: r.width - 16, top: below ? r.bottom + gap : r.top - gap - H, below });
+  };
+  const press = useLongPress(() => { if (foreign) { if (navigator.vibrate) navigator.vibrate(10); showHint(); } else onOpen(); });
   useEffect(() => {
     if (!hint) return undefined;
     const close = () => setHint(false);
-    const t = setTimeout(() => document.addEventListener('pointerdown', close, { once: true }), 0);
-    return () => { clearTimeout(t); document.removeEventListener('pointerdown', close); };
+    const t = setTimeout(() => {
+      document.addEventListener('pointerdown', close, { once: true });
+      window.addEventListener('scroll', close, { once: true, capture: true });
+    }, 0);
+    return () => { clearTimeout(t); document.removeEventListener('pointerdown', close); window.removeEventListener('scroll', close, { capture: true }); };
   }, [hint]);
   const [bold, grey] = packLabel(p, packs, size);
   const custom = size !== p.packSize;
@@ -52,7 +64,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
   };
   return (
     <div class={`slot ${phase === 'out' ? 'gone' : ''} ${entering ? 'enter' : ''}`}>
-      <div class={`card item ${phase ? `buy-${phase}` : ''}`}>
+      <div ref={card} class={`card item ${phase ? `buy-${phase}` : ''}`}>
         <button class="item-hit" aria-label={`Куплено: ${p.name}`} onClick={buy} {...press.handlers} />
         <Tile icon={p.icon} />
         <div class="item-main">
@@ -71,11 +83,12 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
             <div class="pack"><b>{bold}</b><span>{grey}</span></div>
           )}
         </div>
-        {hint && (
-          <div class="item-hint" role="status" onPointerDown={(e) => e.stopPropagation()}>
+        {hint && createPortal(
+          <div class={`item-hint ${hint.below ? 'below' : 'above'}`} role="status" style={{ left: `${hint.left}px`, width: `${hint.width}px`, top: `${hint.top}px` }} onPointerDown={(e) => e.stopPropagation()}>
             <span lang="en">{foreign}</span>
             <button onClick={() => { setHint(false); onOpen(); }}>Відкрити</button>
-          </div>
+          </div>,
+          document.body,
         )}
         <div class="item-side">
           <button class={`circle ${phase ? 'done' : ''}`} aria-label={`Куплено: ${p.name}`} onClick={buy}>
