@@ -142,7 +142,25 @@ export function recipeUseOf(rows = []) {
 
 // ---------- Open Food Facts ----------
 
-const OFF_FIELDS = 'product_name,product_name_uk,generic_name,brands,nutriments,product_quantity,product_quantity_unit,quantity';
+// Категорія OFF (en:ground-coffees) → іконка Комори, щоб упізнати наявний товар з іншою назвою.
+// Порядок важливий: конкретніше раніше.
+const OFF_ICONS = [
+  ['coffee', 'coffee'], ['tea', 'tea'], ['cocoa', 'coffee'],
+  ['oat', 'oatmeal'], ['buckwheat', 'buckwheat'], ['brown-rice', 'brown_rice'], ['rice', 'rice'], ['couscous', 'couscous'], ['bulgur', 'bulgur'], ['quinoa', 'quinoa'],
+  ['spaghetti', 'spaghetti'], ['pasta', 'pasta'], ['flour', 'flour'], ['sugar', 'sugar'], ['salt', 'salt'], ['honey', 'honey'],
+  ['lentil', 'lentils'], ['chickpea', 'chickpeas'], ['bean', 'beans'], ['nut', 'nuts'], ['raisin', 'raisins'],
+  ['olive-oil', 'oil'], ['vegetable-oil', 'oil'], ['oils', 'oil'], ['butter', 'butter'],
+  ['quark', 'cottage_cheese'], ['cottage-cheese', 'cottage_cheese'], ['sour-cream', 'sour_cream'], ['kefir', 'kefir'], ['yogurt', 'yogurt'], ['cheese', 'cheese'], ['milk', 'milk'],
+  ['egg', 'egg'], ['bread', 'bread'], ['juice', 'juice'], ['water', 'water'], ['chocolate', 'choco'], ['biscuit', 'cookie'], ['jam', 'jam'],
+  ['tuna', 'canned_tuna'], ['salmon', 'salmon'], ['fish', 'fish'], ['chicken', 'chicken'], ['sausage', 'sausage'], ['tomato-sauce', 'passata'], ['soy-sauce', 'soy_sauce'],
+];
+export function offIcon(tags = []) {
+  const list = (Array.isArray(tags) ? tags : []).map((t) => String(t).replace(/^[a-z]{2}:/, '')).reverse(); // найконкретніша категорія — остання
+  for (const t of list) for (const [k, icon] of OFF_ICONS) if (t === k || t.startsWith(`${k}`) && /^(-|s\b|s-|es\b|$)/.test(t.slice(k.length)) || t.includes(`-${k}`)) return icon;
+  return null;
+}
+
+const OFF_FIELDS = 'categories_tags,product_name,product_name_uk,generic_name,brands,nutriments,product_quantity,product_quantity_unit,quantity';
 export const offUrl = (code) => `https://world.openfoodfacts.org/api/v2/product/${normCode(code)}.json?fields=${OFF_FIELDS}`;
 
 const num = (v) => {
@@ -157,8 +175,16 @@ export function parseOff(json) {
   if (!json || json.status !== 1 || !json.product) return null;
   const pr = json.product;
   const n = pr.nutriments || {};
-  let kcal = num(n['energy-kcal_100g']);
-  if (kcal === null && num(n['energy_100g']) !== null) kcal = num(n['energy_100g']) / 4.184; // кДж → ккал
+  // ккал на 100 г; якщо є лише кДж — переводимо; якщо лише «приготоване» (кава, супи з пакета) — беремо його
+  const kcalOf = (sfx) => {
+    const kcal = num(n[`energy-kcal${sfx}`]);
+    if (kcal !== null) return kcal;
+    const kj = num(n[`energy-kj${sfx}`]) ?? num(n[`energy${sfx}`]);
+    return kj === null ? null : kj / 4.184;
+  };
+  const prepared = kcalOf('_100g') === null && kcalOf('_prepared_100g') !== null;
+  const sfx = prepared ? '_prepared_100g' : '_100g';
+  const kcal = kcalOf(sfx);
   const name = [pr.product_name_uk || pr.product_name || pr.generic_name, pr.brands?.split(',')[0]?.trim()]
     .filter(Boolean).join(' · ');
   let size = num(pr.product_quantity);
@@ -167,9 +193,11 @@ export function parseOff(json) {
   return {
     name: name || 'Без назви',
     kcal100: kcal === null ? null : Math.round(kcal),
-    protein100: round1(num(n.proteins_100g)),
-    carbs100: round1(num(n.carbohydrates_100g)),
-    fat100: round1(num(n.fat_100g)),
+    protein100: round1(num(n[`proteins${sfx}`])),
+    carbs100: round1(num(n[`carbohydrates${sfx}`])),
+    fat100: round1(num(n[`fat${sfx}`])),
+    prepared,
+    icon: offIcon(pr.categories_tags),
     size,
     unit,
   };
@@ -192,12 +220,12 @@ export function sizeInUnit(off, p) {
 }
 
 /** Найімовірніші товари для назви з етикетки: спільні основи слів, спершу без поживності. */
-export function suggestProducts(products, name, limit = 2) {
+export function suggestProducts(products, name, limit = 2, icon = null) {
   const words = (s) => String(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).map((w) => w.slice(0, 5));
   const target = new Set(words(name));
   return products
     .filter(isLive)
-    .map((p) => ({ p, score: words(p.name).filter((w) => target.has(w)).length }))
+    .map((p) => ({ p, score: words(p.name).filter((w) => target.has(w)).length + (icon && p.icon === icon ? 0.5 : 0) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || Number(hasNutrition(a.p)) - Number(hasNutrition(b.p)))
     .slice(0, limit)

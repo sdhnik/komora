@@ -70,7 +70,7 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
       <LabelForm
         key={step.code}
         title={step.off ? 'Знайдено' : 'З етикетки'}
-        sub={step.off ? `Open Food Facts · ${step.code}` : step.offline ? `${step.code} · ${step.why}: введіть з етикетки` : `${step.code} · немає в Open Food Facts`}
+        sub={step.off ? `Open Food Facts · ${step.code}${step.off.kcal100 == null ? ' · без калорій' : step.off.prepared ? ' · у приготованому вигляді' : ''}` : step.offline ? `${step.code} · ${step.why}: введіть з етикетки` : `${step.code} · немає в Open Food Facts`}
         off={step.off}
         target={step.target}
         fixed={fixed}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TYPICAL, typicalFields, codesOf, findByCode, withCode, withoutCode, parseOff, fetchOff, sizeInUnit, labelTodo, recipeUseOf, suggestProducts, nutritionLine } from '../src/core/nutrition.js';
+import { TYPICAL, typicalFields, codesOf, findByCode, withCode, withoutCode, parseOff, fetchOff, sizeInUnit, labelTodo, recipeUseOf, suggestProducts, nutritionLine, offIcon } from '../src/core/nutrition.js';
 import { cookUsage } from '../src/core/cooklog.js';
 
 const P = (o) => ({ id: o.name, unit: 'g', packSize: 500, archived: false, deleted: false, ...o });
@@ -57,11 +57,26 @@ describe('Open Food Facts', () => {
   };
 
   it('розбирає відповідь', () => {
-    expect(parseOff(json)).toEqual({ name: 'Йогурт грецький 2% · Ферма', kcal100: 73, protein100: 8, carbs100: 3.6, fat100: 2, size: 400, unit: 'g' });
+    expect(parseOff(json)).toEqual({ name: 'Йогурт грецький 2% · Ферма', kcal100: 73, protein100: 8, carbs100: 3.6, fat100: 2, size: 400, unit: 'g', prepared: false, icon: null });
     expect(parseOff({ status: 0 })).toBeNull();
     const kj = parseOff({ status: 1, product: { product_name: 'X', nutriments: { energy_100g: 418.4 } } });
     expect(kj.kcal100).toBe(100);
     expect(kj.size).toBeNull();
+    const kj2 = parseOff({ status: 1, product: { product_name: 'X', nutriments: { 'energy-kj_100g': 836.8 } } });
+    expect(kj2.kcal100).toBe(200);
+    const coffee = parseOff({ status: 1, product: { product_name: 'Кава', nutriments: { 'energy-kcal_prepared_100g': 2, 'proteins_prepared_100g': 0.1 } } });
+    expect(coffee).toMatchObject({ kcal100: 2, protein100: 0.1, prepared: true });
+    const empty = parseOff({ status: 1, product: { product_name: 'Кава', nutriments: {} } });
+    expect(empty.kcal100).toBeNull();
+  });
+
+  it('категорія OFF → іконка й підказка наявного товару', () => {
+    expect(offIcon(['en:beverages', 'en:coffees', 'en:ground-coffees'])).toBe('coffee');
+    expect(offIcon(['en:dairies', 'en:cheeses', 'en:quarks'])).toBe('cottage_cheese');
+    expect(offIcon([])).toBeNull();
+    const coffee = { id: 'c', name: 'Кава мелена', icon: 'coffee', unit: 'g', packSize: 250 };
+    expect(suggestProducts([coffee], 'Lavazza Qualità Rossa', 2, 'coffee')).toEqual([coffee]);
+    expect(suggestProducts([coffee], 'Lavazza Qualità Rossa', 2, null)).toEqual([]);
   });
 
   it('запит: знайдено, немає, помилка', async () => {

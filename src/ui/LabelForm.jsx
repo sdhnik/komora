@@ -22,7 +22,7 @@ const ROWS = [['kcal100', 'Енергія', 'ккал'], ['protein100', 'Біл�
 export function LabelForm({ title, sub, off, target, fixed, products, onSave, onClose, onRescan, saveLabel = 'Зберегти' }) {
   const base = off ?? (target && hasNutrition(target) ? target : {});
   const [vals, setVals] = useState(() => Object.fromEntries(ROWS.map(([k]) => [k, str(base[k])])));
-  const suggestions = fixed ? [] : suggestProducts(products, off?.name ?? '', 2);
+  const suggestions = fixed ? [] : suggestProducts(products, off?.name ?? '', 2, off?.icon);
   const [chosen, setChosen] = useState(() => target ?? suggestions[0] ?? null);
   const [isNew, setIsNew] = useState(!fixed && !target && suggestions.length === 0 && !!off);
   const [newName, setNewName] = useState(() => (off?.name ?? '').split(' · ')[0]);
@@ -76,7 +76,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
       {off && (
         <div class="card label-src">
           <b>{off.name}</b>
-          <small>{off.size ? `на етикетці ${amount(off.size, off.unit)}` : 'Open Food Facts'}</small>
+          <small>{off.kcal100 == null ? 'у базі є, але без калорій: введіть з етикетки' : off.size ? `на етикетці ${amount(off.size, off.unit)}` : 'Open Food Facts'}</small>
         </div>
       )}
       {fixed && p && (
