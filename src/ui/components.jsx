@@ -21,6 +21,7 @@ const P = {
   torch: <path d="M8 3h8l-1 5H9zM9 8l1 13h4l1-13" />,
   rows: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>,
   chevron: <path d="M9 5l7 7-7 7" />,
+  camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
   cabinet: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M5 10h14M9 6.5h1.5M9 13.5v3" /></>,
 };
 

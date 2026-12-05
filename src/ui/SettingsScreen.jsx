@@ -3,6 +3,7 @@ import { Head, Ico, Stepper } from './components.jsx';
 import { dayMonth, plural } from './format.js';
 import { GoogleSignIn } from './SyncForm.jsx';
 import { todayISO } from '../core/dates.js';
+import { getGeminiKey, setGeminiKey } from '../core/labelPhoto.js';
 
 const when = (iso) => {
   if (!iso) return 'ще не було';
@@ -111,6 +112,7 @@ export function SettingsScreen({ data, pending, sync, account, act, back, open }
           <Ico name="tag" size={22} width={1.8} />
           <span><b>Етикетки</b><small>Калорії, білки, вуглеводи, жири і штрихкоди товарів</small></span>
         </button>
+        <GeminiKey />
       </div>
 
       <h2 class="set-title">Резервна копія</h2>
@@ -146,5 +148,31 @@ export function SettingsScreen({ data, pending, sync, account, act, back, open }
 
       <p class="note" style={{ textAlign: 'center', paddingTop: '10px' }}>Комора · версія {__APP_VERSION__}</p>
     </main>
+  );
+}
+
+function GeminiKey() {
+  const [key, setKey] = useState(getGeminiKey);
+  const [edit, setEdit] = useState(false);
+  const [draft, setDraft] = useState('');
+  if (!edit) {
+    return (
+      <button onClick={() => { setDraft(key); setEdit(true); }}>
+        <Ico name="camera" size={22} width={1.8} />
+        <span><b>Фото етикеток</b><small>{key ? `Ключ Gemini додано · …${key.slice(-4)}` : 'Додайте ключ Gemini, щоб числа читались з фото'}</small></span>
+      </button>
+    );
+  }
+  const save = (v) => { setGeminiKey(v); setKey(getGeminiKey()); setEdit(false); };
+  return (
+    <div class="key-edit">
+      <b>Ключ Gemini</b>
+      <small>Створіть безкоштовний ключ на <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> і вставте сюди. Він зберігається лише на цьому телефоні.</small>
+      <input value={draft} placeholder="AIza…" autocomplete="off" spellcheck={false} onInput={(e) => setDraft(e.currentTarget.value)} />
+      <div class="two">
+        <button class="btn-dark" disabled={!draft.trim()} onClick={() => save(draft)}>Зберегти</button>
+        <button class="btn-soft" style={{ height: '48px', borderRadius: '14px', boxShadow: 'none', background: '#F3F4F1' }} onClick={() => (key && !draft.trim() ? save('') : setEdit(false))}>{key && !draft.trim() ? 'Видалити' : 'Скасувати'}</button>
+      </div>
+    </div>
   );
 }

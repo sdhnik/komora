@@ -3,6 +3,7 @@ import { Head, Ico, Tile } from './components.jsx';
 import { ProductPicker } from './ProductPicker.jsx';
 import { suggestProducts, sizeInUnit, typicalFor, hasNutrition } from '../core/nutrition.js';
 import { amount } from './format.js';
+import { shrinkPhoto, readLabelPhoto, getGeminiKey } from '../core/labelPhoto.js';
 
 const str = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(v).replace('.', ',') : '');
 const toNum = (s) => {
@@ -49,6 +50,23 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
     try { await onSave({ target: isNew ? null : p, newName: newName.trim(), fields }); } finally { setBusy(false); }
   };
 
+  const [photo, setPhoto] = useState(null); // { busy } | { error } | { ok } | null
+  const fromPhoto = async (file) => {
+    if (!file) return;
+    setPhoto({ busy: true });
+    try {
+      const r = await readLabelPhoto(await shrinkPhoto(file));
+      if (!r) { setPhoto({ error: 'Таблицю не знайдено. Сфотографуйте ближче, щоб «100 г» було видно чітко' }); return; }
+      setVals((v) => Object.fromEntries(ROWS.map(([k]) => [k, r[k] === null ? v[k] : str(r[k])])));
+      if (r.name && !newName.trim()) setNewName(r.name);
+      if (!fixed && !target && r.name && !chosen) setIsNew(true);
+      const miss = ROWS.filter(([k]) => r[k] === null).map(([, l]) => l.toLowerCase());
+      setPhoto({ ok: miss.length ? `Не прочитано: ${miss.join(', ')}. Введіть вручну` : 'Звірте числа з етикеткою' });
+    } catch (e) {
+      setPhoto({ error: e.message });
+    }
+  };
+
   const pick = (x) => { setChosen(x); setIsNew(false); setPicker(false); setPiece(str(x.gramsPerPiece ?? typicalFor(x)?.piece)); };
 
   return (
@@ -69,6 +87,16 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
         </div>
       )}
 
+      {off?.kcal100 == null && (
+        <label class={`card photo-btn ${photo?.busy ? 'busy' : ''}`}>
+          <input type="file" accept="image/*" capture="environment" hidden disabled={photo?.busy} onChange={(e) => { fromPhoto(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+          <span class="tile soft"><Ico name="camera" size={22} width={1.9} /></span>
+          <span>
+            <b>{photo?.busy ? 'Читаю етикетку…' : 'Фото таблиці'}</b>
+            <small class={photo?.error ? 'err' : ''}>{photo?.error ?? photo?.ok ?? (getGeminiKey() ? 'Сфотографуйте таблицю «на 100 г», числа заповняться самі' : 'Потрібен ключ Gemini в налаштуваннях')}</small>
+          </span>
+        </label>
+      )}
       <div class="card qblock">
         <div class="label-head"><b>На 100 г</b><small>{off ? 'звірте з етикеткою' : 'колонка «100 г» на етикетці'}</small></div>
         {ROWS.map(([k, label, unit]) => (

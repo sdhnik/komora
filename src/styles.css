@@ -333,8 +333,8 @@ button:disabled { cursor: default; }
 .btn-google { border: 1px solid #DADCE0; border-radius: 14px; height: 48px; background: #fff; color: #1F1F1F; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .btn-google:disabled { opacity: .55; }
 .set-list { padding: 4px 16px; }
-.set-list button { width: 100%; border: 0; background: transparent; padding: 12px 0; display: flex; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--line); }
-.set-list button:last-of-type { border-bottom: 0; }
+.set-list > button { width: 100%; border: 0; background: transparent; padding: 12px 0; display: flex; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--line); }
+.set-list > button:last-of-type { border-bottom: 0; }
 .set-list b { display: block; font-size: 15px; font-weight: 600; }
 .set-list small { display: block; font-size: 13px; color: var(--muted); }
 .set-list .danger, .set-list .danger b { color: var(--urgent); }
@@ -459,3 +459,15 @@ button:disabled { cursor: default; }
 .params .param-link b { text-align: left; }
 .digits input { color: var(--ink); background: #fff; }
 .scan-hint small { display: block; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .7); }
+.photo-btn { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
+.photo-btn .tile { width: 44px; height: 44px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-ink); }
+.photo-btn > span:last-child { flex: 1; min-width: 0; }
+.photo-btn b { display: block; font-size: 15px; font-weight: 600; }
+.photo-btn small { display: block; font-size: 12.5px; color: var(--muted); }
+.photo-btn small.err { color: var(--accent-ink); }
+.photo-btn.busy { opacity: .7; pointer-events: none; }
+.key-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.key-edit b { font-size: 15px; font-weight: 600; }
+.key-edit small { font-size: 12.5px; color: var(--muted); }
+.key-edit small a { color: var(--accent-ink); }
+.key-edit input { height: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font: inherit; color: var(--ink); background: #fff; }
