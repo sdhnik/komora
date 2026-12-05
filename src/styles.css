@@ -457,3 +457,5 @@ button:disabled { cursor: default; }
 .labels-banner .btn { display: grid; place-items: center; }
 .row-like > span b, .row-like > span small { display: block; }
 .params .param-link b { text-align: left; }
+.digits input { color: var(--ink); background: #fff; }
+.scan-hint small { display: block; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .7); }

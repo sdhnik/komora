@@ -103,7 +103,7 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
       </header>
 
       <Scanner onCode={onCode} paused={step.kind !== 'camera'} />
-      <p class="scan-hint">{step.kind === 'loading' ? 'Шукаю в Open Food Facts…' : 'Наведіть на штрихкод'}</p>
+      <p class="scan-hint">{step.kind === 'loading' ? 'Шукаю в Open Food Facts…' : 'Наведіть на штрихкод'}<small>Тримайте телефон на відстані 15–20 см. Дотик до кадру — фокус ще раз</small></p>
 
       {note && <div class="scan-note" role="status">{note}</div>}
 

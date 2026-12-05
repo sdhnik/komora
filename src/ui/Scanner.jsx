@@ -5,6 +5,21 @@ const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
 export const canScan = () => typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia;
 
 /**
+ * Фокус і наближення. Основна камера телефона часто не фокусується зблизька, тож трохи наближаємо
+ * (тримати телефон далі — і фокус ловиться) і просимо безперервний автофокус.
+ */
+async function tune(track, caps, again = false) {
+  if (!track?.applyConstraints) return;
+  const adv = {};
+  if (caps.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
+  if (caps.zoom && caps.zoom.max >= 1.5) adv.zoom = Math.min(caps.zoom.max, 2);
+  try {
+    if (again && caps.focusMode?.includes('single-shot')) await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+    if (Object.keys(adv).length) await track.applyConstraints({ advanced: [adv] });
+  } catch { /* камера не підтримує — працюємо як є */ }
+}
+
+/**
  * Камера + BarcodeDetector (Chrome на Android). Знайдений код віддає в onCode;
  * той самий код не повторюється 2,5 с. Поки paused — камера працює, але коди не читаються.
  */
@@ -27,10 +42,15 @@ export function Scanner({ onCode, paused }) {
     const detector = new window.BarcodeDetector({ formats: FORMATS });
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] },
+          audio: false,
+        });
         if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
         track.current = stream.getVideoTracks()[0];
-        if (track.current?.getCapabilities?.().torch) setTorch(false);
+        const caps = track.current?.getCapabilities?.() ?? {};
+        if (caps.torch) setTorch(false);
+        await tune(track.current, caps);
         video.current.srcObject = stream;
         await video.current.play().catch(() => {});
         const tick = async () => {
@@ -61,6 +81,9 @@ export function Scanner({ onCode, paused }) {
     };
   }, []);
 
+  // Дотик до кадру — сфокусуватися ще раз.
+  const refocus = () => tune(track.current, track.current?.getCapabilities?.() ?? {}, true);
+
   const toggleTorch = async () => {
     try {
       await track.current.applyConstraints({ advanced: [{ torch: !torch }] });
@@ -69,7 +92,7 @@ export function Scanner({ onCode, paused }) {
   };
 
   return (
-    <div class="scanner">
+    <div class="scanner" onClick={refocus}>
       {!error && <video ref={video} muted playsInline aria-hidden="true" />}
       <div class="scan-frame" aria-hidden="true"><i /><i /><i /><i /><b /></div>
       {error && (
@@ -80,7 +103,7 @@ export function Scanner({ onCode, paused }) {
         </p>
       )}
       {torch !== null && (
-        <button class={`round scan-torch ${torch ? 'on' : ''}`} aria-label="Ліхтарик" aria-pressed={torch} onClick={toggleTorch}>
+        <button onClickCapture={(e) => e.stopPropagation()} class={`round scan-torch ${torch ? 'on' : ''}`} aria-label="Ліхтарик" aria-pressed={torch} onClick={toggleTorch}>
           <Ico name="torch" size={20} color={torch ? '#141414' : '#fff'} width={1.9} />
         </button>
       )}
