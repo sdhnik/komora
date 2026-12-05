@@ -26,6 +26,11 @@ const BY_ICON = {
   brown_rice: ['Brown rice', 'Καστανό ρύζι'], quinoa: ['Quinoa', 'Κινόα'], bulgur: ['Bulgur', 'Πουργούρι'], lentils: ['Lentils', 'Φακές'],
   passata: ['Passata', 'Πασσάτα'], raisins: ['Raisins', 'Σταφίδες'], mixed_nuts: ['Mixed nuts', 'Ανάμεικτοι ξηροί καρποί'], maple_syrup: ['Maple syrup', 'Σιρόπι σφενδάμου'],
   soy_sauce: ['Soy sauce', 'Σάλτσα σόγιας'], spices: ['Spices', 'Μπαχαρικά'], dried_herbs: ['Dried herbs', 'Αποξηραμένα βότανα'], cinnamon: ['Cinnamon', 'Κανέλα'],
+  paprika: ['Paprika', 'Πάπρικα'], chili_flakes: ['Chili flakes', 'Νιφάδες τσίλι'], turmeric: ['Turmeric', 'Κουρκουμάς'], curry: ['Curry powder', 'Κάρι'],
+  black_pepper_ground: ['Ground black pepper', 'Μαύρο πιπέρι'], cumin: ['Cumin', 'Κύμινο'], ground_coriander: ['Ground coriander', 'Κόλιαντρο σκόνη'],
+  nutmeg: ['Nutmeg', 'Μοσχοκάρυδο'], ground_ginger: ['Ground ginger', 'Τζίντζερ σκόνη'], oregano: ['Oregano', 'Ρίγανη'], dried_basil: ['Dried basil', 'Βασιλικός'],
+  thyme: ['Thyme', 'Θυμάρι'], rosemary: ['Rosemary', 'Δεντρολίβανο'], dried_mint: ['Dried mint', 'Δυόσμος'], bay_leaf: ['Bay leaves', 'Δάφνη'],
+  mixed_herbs: ['Mixed herbs', 'Μείγμα μυρωδικών'], bouillon_cubes: ['Stock cubes', 'Κύβοι ζωμού'], vanilla_sugar: ['Vanilla sugar', 'Βανιλιούχος ζάχαρη'],
   sweet_potato: ['Sweet potatoes', 'Γλυκοπατάτες'], crepes: ['Crepes', 'Κρέπες'], pancakes: ['Pancakes', 'Τηγανίτες'], syrnyky: ['Cottage cheese pancakes', 'Τηγανίτες τυριού'],
   cinnamon_roll: ['Cinnamon roll', 'Ρολό κανέλας'], lotion: ['Toiletries', 'Είδη περιποίησης'], bucket: ['Bucket', 'Κουβάς'], herbs: ['Fresh herbs', 'Φρέσκα μυρωδικά'], ginger: ['Ginger', 'Τζίντζερ'],
 };

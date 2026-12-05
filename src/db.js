@@ -152,6 +152,20 @@ export async function migrateIconSet(key, { match, legacyMatch, hasIcon, renamed
   return n;
 }
 
+/** Спеції й трави з загальною іконкою отримують власну (Fluent Spices). Разово, за ключем у meta. */
+export async function migrateSpiceIcons(key, { match, generic, fresh }) {
+  const db = await openKomora();
+  if (await db.get('meta', key)) return 0;
+  let n = 0;
+  for (const p of await db.getAll('products')) {
+    if (p.deleted || !generic.has(p.icon)) continue;
+    const icon = match(p.name);
+    if (icon && fresh.has(icon) && icon !== p.icon) { await saveProduct({ ...p, icon }); n++; }
+  }
+  await db.put('meta', true, key);
+  return n;
+}
+
 /** Черга синхронізації. */
 export async function readOutbox() {
   const db = await openKomora();

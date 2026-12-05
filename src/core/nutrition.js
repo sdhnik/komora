@@ -52,6 +52,8 @@ export const TYPICAL = {
   salt: T(0, 0, 0, 0),
   water: T(0, 0, 0, 0),
   sugar: T(400, 0, 100, 0),
+  vanilla_sugar: T(400, 0, 100, 0),
+  bouillon_cubes: T(267, 17, 22, 14),
   honey: T(304, 0.3, 82, 0),
   oil: T(884, 0, 0, 100),
   // Сухі крупи, пластівці, макарони, бобові (у сухому вигляді, як на пачці)
@@ -104,7 +106,7 @@ export const SPICES = [
   ['м’ят мят', 'М’ята сушена', T(285, 20, 52, 6)],
 ];
 // Ключі — початки слів, через пробіл; перший збіг виграє.
-const SPICE_ICONS = new Set(['spices', 'dried_herbs', 'cinnamon']);
+const SPICE_ICONS = new Set(['spices', 'dried_herbs', 'cinnamon', 'paprika', 'chili_flakes', 'turmeric', 'curry', 'black_pepper_ground', 'cumin', 'ground_coriander', 'nutmeg', 'ground_ginger', 'oregano', 'dried_basil', 'thyme', 'rosemary', 'dried_mint', 'bay_leaf', 'mixed_herbs']);
 const GENERIC_SPICE = T(290, 12, 58, 8);
 function spiceFor(name) {
   const n = String(name ?? '').toLowerCase();
