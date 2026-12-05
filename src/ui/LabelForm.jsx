@@ -45,7 +45,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
     if (!valid || busy) return;
     setBusy(true);
     const fields = { ...nums, nutritionSource: off ? 'off' : 'label' };
-    if (pcs && pieceNum) fields.gramsPerPiece = pieceNum;
+    if (pieceNum) fields.gramsPerPiece = pieceNum; // і для нештучного: рецепти можуть рахувати кубиками, скибками
     if (sizeDiffers && packChoice === 'new') fields.packSize = offSize;
     try { await onSave({ target: isNew ? null : p, newName: newName.trim(), fields }); } finally { setBusy(false); }
   };
@@ -150,14 +150,14 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
         </div>
       )}
 
-      {pcs && (
+      {(
         <div class="card qblock">
           <label class="label-row" style={{ borderBottom: 0 }}>
             <span>Вага однієї штуки</span>
             <input inputmode="decimal" placeholder="—" value={piece} class={Number.isNaN(pieceNum) ? 'bad' : ''} onInput={(e) => setPiece(e.currentTarget.value)} />
             <i>г</i>
           </label>
-          <small class="note" style={{ padding: 0 }}>Для штучного: щоб Піч рахувала калорії, а грами з рецептів ставали штуками в Коморі</small>
+          <small class="note" style={{ padding: 0 }}>{pcs ? 'Для штучного: щоб Піч рахувала калорії, а грами з рецептів ставали штуками в Коморі' : 'Якщо в рецептах це рахується штуками (кубик, скибка, пакетик) — щоб Піч рахувала калорії. Інакше лишіть порожнім'}</small>
         </div>
       )}
 
