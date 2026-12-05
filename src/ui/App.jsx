@@ -102,10 +102,13 @@ export function App() {
     const onPop = (e) => setRoute(e.state?.route ?? { tab: 'list' });
     const onVisible = () => document.visibilityState === 'visible' && reload().then(() => runSync());
     const onOnline = () => runSync();
+    // Токен Google живе годину: перший дотик після паузи сам продовжує вхід, без кнопки «Увійти».
+    const stopKeep = hospoda.keepSignedIn(() => runSync());
     window.addEventListener('popstate', onPop);
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      stopKeep();
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
