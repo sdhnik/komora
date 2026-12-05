@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Ico, Tile, Stepper } from './components.jsx';
-import { Scanner } from './Scanner.jsx';
+import { Scanner, detectInFile, canScan } from './Scanner.jsx';
 import { LabelForm } from './LabelForm.jsx';
 import { ProductPicker } from './ProductPicker.jsx';
 import { findByCode, fetchOff, hasNutrition, nutritionLine, normCode } from '../core/nutrition.js';
@@ -117,7 +117,21 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
       )}
 
       {digits === null ? (
-        <button class="btn-white" onClick={() => setDigits('')}>Ввести цифри штрихкоду</button>
+        <div class="two scan-alt">
+          {canScan() && (
+            <label class="btn-white">
+              <input type="file" accept="image/*" capture="environment" hidden onChange={async (e) => {
+                const f = e.currentTarget.files?.[0];
+                e.currentTarget.value = '';
+                if (!f) return;
+                const code = await detectInFile(f).catch(() => null);
+                if (code) onCode(code); else flash('На фото штрихкод не знайдено. Сфотографуйте ближче й рівно');
+              }} />
+              Сфотографувати
+            </label>
+          )}
+          <button class="btn-white" onClick={() => setDigits('')}>Ввести цифри</button>
+        </div>
       ) : (
         <form class="digits" onSubmit={(e) => { e.preventDefault(); if (normCode(digits).length >= 8) onCode(digits); }}>
           <label><span class="sr">Цифри штрихкоду</span><input inputmode="numeric" autofocus placeholder="4820…" value={digits} onInput={(e) => setDigits(e.currentTarget.value)} /></label>

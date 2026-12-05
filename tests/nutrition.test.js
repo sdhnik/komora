@@ -113,3 +113,14 @@ describe('журнал готування для штучного', () => {
     expect(u.byProduct.has('t')).toBe(false);
   });
 });
+
+describe('спеції', () => {
+  it('за назвою, інакше середнє', async () => {
+    const { typicalFor } = await import('../src/core/nutrition.js');
+    expect(typicalFor({ name: 'Імбир мелений', icon: 'spices' }).kcal).toBe(335);
+    expect(typicalFor({ name: 'Перець чилі', icon: 'spices' }).kcal).toBe(282);
+    expect(typicalFor({ name: 'Перець чорний мелений', icon: 'spices' }).kcal).toBe(251);
+    expect(typicalFor({ name: 'Спеції до плову', icon: 'spices' }).kcal).toBe(290);
+    expect(typicalFor({ name: 'Перець', icon: 'pepper' }).kcal).not.toBe(251);
+  });
+});
