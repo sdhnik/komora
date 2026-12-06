@@ -51,7 +51,12 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
   const labelsLeft = labels.typical.length + labels.need.length;
   const query = q.trim().toLowerCase();
   const match = (x) => !query || x.product.name.toLowerCase().includes(query);
-  const learning = week.items.filter((x) => x.state.status === 'learning').length;
+  const [showLearn, setShowLearn] = useState(false);
+  const isKnown = (x) => x.state.status === 'known' || x.eat;
+  const byName = (a, b) => a.product.name.localeCompare(b.product.name, 'uk');
+  const knownRows = week.items.filter(isKnown).sort(byName);
+  const learnRows = week.items.filter((x) => !isKnown(x)).sort((a, b) => b.state.cycles - a.state.cycles || byName(a, b));
+  const learning = learnRows.length;
   const archived = data.products.filter((p) => p.archived);
   const groups = GROUPS.map(([id, title, color]) => ({ id, title, color, rows: sortByAisle(week.groups[id].filter(match), data.settings.aisleOrder) })).filter((g) => g.rows.length);
 
@@ -89,11 +94,30 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
 
       {!query && learning > 0 && (
         <div class="card learn">
-          <div class="progress-top">
-            <b>Програма знає {week.known} з {week.total}</b>
-            <span>{learning} {plural(learning, ['вчиться', 'вчаться', 'вчаться'])}</span>
-          </div>
-          <div class="learn-dots">{week.items.map((x, i) => <i key={i} class={i < week.known ? 'on' : ''} />)}</div>
+          <button class="learn-head" aria-expanded={showLearn} onClick={() => setShowLearn(!showLearn)}>
+            <div class="progress-top">
+              <b>Програма знає {week.known} з {week.total}</b>
+              <span>{learning} {plural(learning, ['вчиться', 'вчаться', 'вчаться'])} · {showLearn ? 'згорнути' : 'які?'}</span>
+            </div>
+            <div class="learn-dots">{week.items.map((x, i) => <i key={i} class={i < week.known ? 'on' : ''} />)}</div>
+          </button>
+          {showLearn && (
+            <div class="learn-list">
+              <p>«Знає» — товар пройшов два повні цикли «купили → закінчилось», і програма вже знає, на скільки його вистачає. Поки вчиться, прогноз приблизний.</p>
+              {[['Вчиться', learnRows], ['Знає', knownRows]].map(([title, rows]) => rows.length > 0 && (
+                <div key={title}>
+                  <b>{title} · {rows.length}</b>
+                  <div class="learn-names">
+                    {rows.map((x) => (
+                      <button key={x.product.id} onClick={() => open('product', { id: x.product.id })}>
+                        {x.product.name}{x.state.status === 'learning' && !x.eat ? <small> {x.state.cycles} з 2</small> : null}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

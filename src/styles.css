@@ -529,3 +529,12 @@ button:disabled { cursor: default; }
 .aisle-pick button { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border: 0; border-radius: 14px; background: var(--soft); padding: 0 16px; font-size: 15px; font-weight: 500; text-align: left; }
 .aisle-pick button.on { background: var(--ink); color: #fff; font-weight: 600; }
 .aisle-pick small { font-size: 12px; opacity: .7; }
+
+/* «Програма знає»: які саме (0.19.3) */
+.learn-head { display: block; width: 100%; border: 0; background: transparent; padding: 0; text-align: left; font: inherit; color: inherit; }
+.learn-list { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.learn-list p { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.learn-list b { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+.learn-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.learn-names button { border: 0; border-radius: 12px; background: var(--soft); padding: 7px 11px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.learn-names small { font-size: 12px; color: var(--muted); }
