@@ -3,7 +3,12 @@ import { Head, Ico, Tile } from './components.jsx';
 import { ProductForm, draftToProduct } from './ProductForm.jsx';
 import { IconPicker } from './IconPicker.jsx';
 import { guessProduct } from '../core/catalog.js';
-import { iconUrl } from '../core/icons.js';
+import { iconUrl, matchIcon, SPICE_ICON_IDS } from '../core/icons.js';
+import { recipeProductsToAdd } from '../core/menu.js';
+import { SPICE_KIT } from '../core/spices.js';
+
+const SPICE_NAMES = new Set(SPICE_KIT.map((s) => s.name.toLowerCase()));
+const isSpice = (name) => SPICE_NAMES.has(name.toLowerCase()) || SPICE_ICON_IDS.has(matchIcon(name));
 import { plural, packLabel, STORAGE_LABEL } from './format.js';
 
 const LASTS_TEXT = { '2-3d': '2–3 дні', week: 'тиждень', '2w': '2 тижні', month: 'місяць', longer: 'довше' };
@@ -32,6 +37,10 @@ export function AddScreen({ data, act, back }) {
   const [saved, setSaved] = useState([]);
 
   const parsed = parse(text, data.products);
+  const fromRecipes = recipeProductsToAdd(data.recipeUnlinked, data.products, isSpice);
+  const typed = new Set(text.split('\n').map((x) => x.trim().toLowerCase()));
+  const notTyped = fromRecipes.filter((x) => !typed.has(x.name.toLowerCase()));
+  const addRecipes = () => setText([...text.split('\n').map((x) => x.trim()).filter(Boolean), ...notTyped.map((x) => x.name)].join('\n'));
   const news = parsed.filter((x) => x.status === 'new');
 
   const start = () => {
@@ -61,6 +70,12 @@ export function AddScreen({ data, act, back }) {
       <main class="screen no-tabs">
         <Head left={close} title="Нові товари" />
         <label for="add-list" class="field-label">Вставте або введіть товари, по одному на рядок</label>
+        {notTyped.length > 0 && (
+          <button class="card recipe-add" onClick={addRecipes}>
+            <Ico name="plus" size={20} width={2.2} />
+            <span><b>Продукти зі страв Печі: {notTyped.length}</b><small>{notTyped.slice(0, 4).map((x) => x.name).join(', ')}{notTyped.length > 4 ? '…' : ''}</small></span>
+          </button>
+        )}
         <textarea id="add-list" class="card add-text" value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder={'Молоко\nХліб\nГречка\nЯйця'} autofocus />
         {parsed.length > 0 && (
           <>

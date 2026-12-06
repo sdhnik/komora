@@ -5,7 +5,7 @@
 import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents } from './db.js';
 import { parseCooklog } from './core/cooklog.js';
 import { recipeUseOf, normCode } from './core/nutrition.js';
-import { menuUseOf } from './core/menu.js';
+import { menuUseOf, unlinkedOf } from './core/menu.js';
 import { AuthNeeded } from 'hospoda-core';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
@@ -97,6 +97,8 @@ export async function syncNow(h) {
   if (res.ingredients) await setMeta('recipeUse', recipeUseOf(res.ingredients));
   // Меню тижня: товари страв, що стоять на днях «Тижня» в Печі.
   if (res.ingredients && res.recipes) await setMeta('menuUse', menuUseOf(res.recipes, res.ingredients));
+  // Продукти страв без пари в Коморі: «Нові товари» пропонують додати їх одним списком.
+  if (res.ingredients) await setMeta('recipeUnlinked', unlinkedOf(res.ingredients));
 
   // Журнал готування Печі: швидкість споживання і «Немає вдома» → «закінчилось».
   const known = (await getMeta('cooklog')) || [];

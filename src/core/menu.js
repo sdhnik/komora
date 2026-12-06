@@ -60,3 +60,31 @@ export function menuStatus(menu, productId) {
   if (!menu?.inRecipes?.includes(productId)) return null;
   return { inMenu: menu.inMenu.includes(productId), active: menu.dishesWithDay > 0 };
 }
+
+const normName = (s) => str(s).toLowerCase().replace(/[’`ʼ']/g, '').replace(/\s+/g, ' ');
+
+/**
+ * Продукти страв Печі без пари в Коморі: рядки ingredients з порожнім productId
+ * (з 'none' — свідомо поза Коморою, їх не беремо). → [{ name, recipes }] за кількістю страв.
+ */
+export function unlinkedOf(ingredients = []) {
+  const by = new Map(); // нормалізована назва → { name, ids:Set }
+  for (const row of ingredients) {
+    const name = str(row.name);
+    if (!name || str(row.productId) || !str(row.recipeId)) continue;
+    const k = normName(name);
+    if (!by.has(k)) by.set(k, { name, ids: new Set() });
+    by.get(k).ids.add(str(row.recipeId));
+  }
+  return [...by.values()].map((x) => ({ name: x.name, recipes: x.ids.size }))
+    .sort((a, b) => b.recipes - a.recipes || a.name.localeCompare(b.name, 'uk'));
+}
+
+/**
+ * Що з unlinkedOf запропонувати додати: без товарів з такою самою назвою (і архівних),
+ * без спецій (для них є екран «Спеції для страв»). isSpice(name) → true для спецій.
+ */
+export function recipeProductsToAdd(unlinked = [], products = [], isSpice = () => false) {
+  const have = new Set(products.filter((p) => !p.deleted).map((p) => normName(p.name)));
+  return unlinked.filter((x) => !have.has(normName(x.name)) && !isSpice(x.name));
+}
