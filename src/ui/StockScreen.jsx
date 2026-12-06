@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { Head, Ico, SyncButton, Tile } from './components.jsx';
+import { Head, Ico, SyncButton, Tile, useKeptScroll } from './components.jsx';
 import { daysLabel, isUrgent, plural, dayMonth, buyDaysLabel } from './format.js';
 import { buyDaysOf } from '../core/model.js';
 import { labelTodo } from '../core/nutrition.js';
@@ -43,6 +43,7 @@ function Row({ x, color, onBuy, onOpen }) {
 }
 
 export function StockScreen({ week, data, pending, sync, account, act, open }) {
+  const scroller = useKeptScroll('stock');
   const [q, setQ] = useState('');
   const [showArchive, setShowArchive] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -96,7 +97,7 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
         </div>
       )}
 
-      <div class="scroll">
+      <div class="scroll" ref={scroller}>
 
       {groups.map((g) => (
         <section key={g.id} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>

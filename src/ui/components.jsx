@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { iconUrl, iconTint } from '../core/icons.js';
 
 const P = {
@@ -100,4 +101,19 @@ export function Stepper({ value, onDec, onInc }) {
       <button class="plus" aria-label="Більше" onClick={onInc}><Ico name="plus" size={12} color="#fff" width={2.6} /></button>
     </div>
   );
+}
+
+// Прокрутка екрана запам'ятовується, поки застосунок відкритий: повернувшись із картки товару, ви там, де були.
+const kept = {};
+export function useKeptScroll(key) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    if (kept[key]) el.scrollTop = kept[key];
+    const save = () => { kept[key] = el.scrollTop; };
+    el.addEventListener('scroll', save, { passive: true });
+    return () => el.removeEventListener('scroll', save);
+  }, [key]);
+  return ref;
 }

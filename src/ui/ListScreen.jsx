@@ -1,7 +1,7 @@
 import { parseBought } from '../core/model.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { Head, Ico, SyncButton, Tile, Stepper } from './components.jsx';
+import { Head, Ico, SyncButton, Tile, Stepper, useKeptScroll } from './components.jsx';
 import { addDays } from '../core/dates.js';
 import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel } from './format.js';
@@ -104,6 +104,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
 }
 
 export function ListScreen({ week, data, pending, sync, account, session, act, open }) {
+  const scroller = useKeptScroll('list');
   const [packsFor, setPacksFor] = useState({});
   const [sizeFor, setSizeFor] = useState({});
   const [sizing, setSizing] = useState(null);
@@ -165,7 +166,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
         </div>
       )}
 
-      <div class="scroll">
+      <div class="scroll" ref={scroller}>
       {groupByAisle(list, data.settings.aisleOrder).map((g) => (
         <section class="aisle" key={g.id} aria-label={g.name}>
           <h3 class="aisle-title"><span>{g.name}</span><small>{g.items.length}</small></h3>
