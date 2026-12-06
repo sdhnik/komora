@@ -513,3 +513,19 @@ button:disabled { cursor: default; }
 /* «Купую й одразу з'їдаю»: дні тижня */
 .chips.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
 .chips.weekdays button { padding: 0; height: 38px; border-radius: 12px; }
+
+/* Відділи магазину у Списку (0.19) */
+.aisle { display: flex; flex-direction: column; gap: 10px; }
+.aisle-title { display: flex; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 700; color: #4C524E; text-transform: uppercase; letter-spacing: .04em; padding: 6px 4px 0; }
+.aisle-title small { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.aisle-order { display: flex; flex-direction: column; }
+.aisle-order > div { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line); }
+.aisle-order > div:first-child { border-top: 0; }
+.aisle-order .n { font-style: normal; width: 22px; font-size: 13px; color: var(--muted); text-align: right; flex: none; }
+.aisle-order span { flex: 1; font-size: 15px; font-weight: 500; }
+.aisle-order button { width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--soft); display: grid; place-items: center; padding: 0; }
+.aisle-order button:disabled { opacity: .3; }
+.aisle-pick { display: flex; flex-direction: column; gap: 6px; max-height: 68vh; max-height: 68dvh; overflow-y: auto; }
+.aisle-pick button { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border: 0; border-radius: 14px; background: var(--soft); padding: 0 16px; font-size: 15px; font-weight: 500; text-align: left; }
+.aisle-pick button.on { background: var(--ink); color: #fff; font-weight: 600; }
+.aisle-pick small { font-size: 12px; opacity: .7; }

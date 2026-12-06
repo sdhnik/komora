@@ -7,6 +7,7 @@ import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel } from './format.js';
 import { buyDaysOf } from '../core/model.js';
 import { SizeSheet } from './SizeSheet.jsx';
+import { groupByAisle } from '../core/aisles.js';
 
 function useLongPress(onLong, ms = 500) {
   const t = useRef(null);
@@ -165,18 +166,23 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       )}
 
       <div class="scroll">
-      {list.map((x) => (
-        <ItemCard
-          key={x.product.id}
-          x={x}
-          packs={packsOf(x)}
-          size={sizeFor[x.product.id] ?? x.product.packSize}
-          setPacks={(n) => setPacksFor({ ...packsFor, [x.product.id]: n })}
-          onSize={() => setSizing(x)}
-          onBuy={act.buy}
-          onOpen={() => open('product', { id: x.product.id })}
-          entering={fresh.has(x.product.id)}
-        />
+      {groupByAisle(list, data.settings.aisleOrder).map((g) => (
+        <section class="aisle" key={g.id} aria-label={g.name}>
+          <h3 class="aisle-title"><span>{g.name}</span><small>{g.items.length}</small></h3>
+          {g.items.map((x) => (
+            <ItemCard
+              key={x.product.id}
+              x={x}
+              packs={packsOf(x)}
+              size={sizeFor[x.product.id] ?? x.product.packSize}
+              setPacks={(n) => setPacksFor({ ...packsFor, [x.product.id]: n })}
+              onSize={() => setSizing(x)}
+              onBuy={act.buy}
+              onOpen={() => open('product', { id: x.product.id })}
+              entering={fresh.has(x.product.id)}
+            />
+          ))}
+        </section>
       ))}
 
       {empty && (

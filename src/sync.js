@@ -42,6 +42,8 @@ export function parseProduct(r) {
     codeNow: r.codeNow ? String(r.codeNow) : '',
     // ядро 1.8: «купую й одразу з'їдаю» — дні тижня ISO через кому
     buyDays: String(r.buyDays ?? '').split(/[,\s]+/).map(Number).filter((d) => d >= 1 && d <= 7).join(','),
+    // ядро 1.9: відділ магазину; порожньо — за іконкою
+    aisle: r.aisle ? String(r.aisle) : '',
     // назви для магазину (ядро 1.4.0)
     nameEn: r.nameEn ? String(r.nameEn) : undefined,
     nameEl: r.nameEl ? String(r.nameEl) : undefined,

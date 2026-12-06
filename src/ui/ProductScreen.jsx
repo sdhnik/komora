@@ -7,6 +7,7 @@ import { ProductPicker } from './ProductPicker.jsx';
 import { isoWeekday } from '../core/dates.js';
 import { nutritionLine, codesOf, currentCode, labelOf, codeLine } from '../core/nutrition.js';
 import { foreignLine } from '../core/translate.js';
+import { AISLES, aisleOf, aisleName, autoAisle } from '../core/aisles.js';
 import { daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay, WEEKDAY_SHORT, buyDaysLabel } from './format.js';
 
 const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414' };
@@ -27,6 +28,7 @@ export function ProductScreen({ item, data, today, act, back, open }) {
   const [sure, setSure] = useState(false);
   const [codeSheet, setCodeSheet] = useState(null); // штрихкод, для якого відкрито дії
   const [moving, setMoving] = useState(null);
+  const [aisleSheet, setAisleSheet] = useState(false);
   const menuInfo = item && menuStatus(data?.menuUse, item.product.id);
   if (!item) {
     return (
@@ -118,6 +120,10 @@ export function ProductScreen({ item, data, today, act, back, open }) {
       <div class="card params">
         <div><span>Упаковка</span><b>{bold}{grey}</b></div>
         {!eat && <div><span>Вистачає</span><b>{rateLabel(p, st.rate)}</b></div>}
+        <button class="param-link" onClick={() => setAisleSheet(true)}>
+          <span><span>Відділ у магазині</span><b>{aisleName(aisleOf(p))}</b></span>
+          <Ico name="chevron" size={16} color="#6E736F" width={2.2} />
+        </button>
         <div><span>Зберігання</span><b>{STORAGE_LABEL[p.storage] ?? '—'}{p.shelfLifeDays ? ` · до ${p.shelfLifeDays} дн.` : ''}</b></div>
         {!eat && <div>
           <span>Навчання</span>
@@ -213,6 +219,27 @@ export function ProductScreen({ item, data, today, act, back, open }) {
               <span><b>Видалити штрихкод</b><small>разом з етикеткою цієї марки</small></span>
             </button>
             <button class="btn-ghost" onClick={() => setCodeSheet(null)}>Скасувати</button>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {aisleSheet && createPortal(
+        <div class="sheet-wrap" onClick={(e) => e.target === e.currentTarget && setAisleSheet(false)}>
+          <div class="sheet sheet-auto" role="dialog" aria-label="Відділ у магазині">
+            <div class="sheet-handle" />
+            <div class="sheet-head"><b>Відділ у магазині</b></div>
+            <div class="aisle-pick">
+              {AISLES.map((a) => {
+                const on = aisleOf(p) === a.id;
+                const auto = autoAisle(p.icon) === a.id;
+                return (
+                  <button key={a.id} class={on ? 'on' : ''} aria-pressed={on} onClick={() => { setAisleSheet(false); if (!on) act.saveEdit(p, { aisle: auto ? '' : a.id }); }}>
+                    <span>{a.name}</span>{auto && <small>за іконкою</small>}
+                  </button>
+                );
+              })}
+            </div>
+            <button class="btn-ghost" onClick={() => setAisleSheet(false)}>Скасувати</button>
           </div>
         </div>,
         document.body,

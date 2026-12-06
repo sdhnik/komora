@@ -4,6 +4,7 @@ import { dayMonth, plural } from './format.js';
 import { GoogleSignIn } from './SyncForm.jsx';
 import { todayISO } from '../core/dates.js';
 import { getGeminiKey, setGeminiKey } from '../core/labelPhoto.js';
+import { aisleOrder, aisleName, moveAisle } from '../core/aisles.js';
 
 const when = (iso) => {
   if (!iso) return 'ще не було';
@@ -61,6 +62,25 @@ export function SettingsScreen({ data, pending, sync, account, act, back, open }
         <div class="set-row">
           <div><b>Запас днів</b><small>Брати понад тиждень, на випадок затримки</small></div>
           <Stepper value={s.bufferDays} onDec={() => act.saveSettings({ bufferDays: Math.max(0, s.bufferDays - 1) })} onInc={() => act.saveSettings({ bufferDays: Math.min(3, s.bufferDays + 1) })} />
+        </div>
+      </div>
+
+      <h2 class="set-title">Порядок відділів</h2>
+      <div class="card set-card">
+        <small style={{ marginTop: 0 }}>Список іде в цьому порядку. Поставте відділи так, як ви йдете своїм магазином.</small>
+        <div class="aisle-order">
+          {aisleOrder(s.aisleOrder).map((id, i, all) => (
+            <div key={id}>
+              <i class="n">{i + 1}</i>
+              <span>{aisleName(id)}</span>
+              <button aria-label={`${aisleName(id)}: вище`} disabled={i === 0} onClick={() => act.saveSettings({ aisleOrder: moveAisle(s.aisleOrder, id, -1) })}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+              </button>
+              <button aria-label={`${aisleName(id)}: нижче`} disabled={i === all.length - 1} onClick={() => act.saveSettings({ aisleOrder: moveAisle(s.aisleOrder, id, 1) })}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+            </div>
+          ))}
         </div>
       </div>
 
