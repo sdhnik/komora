@@ -92,6 +92,7 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
         </button>
       )}
 
+      <div class="scroll" ref={scroller}>
       {!query && learning > 0 && (
         <div class="card learn">
           <button class="learn-head" aria-expanded={showLearn} onClick={() => setShowLearn(!showLearn)}>
@@ -121,7 +122,6 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
         </div>
       )}
 
-      <div class="scroll" ref={scroller}>
 
       {groups.map((g) => (
         <section key={g.id} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
