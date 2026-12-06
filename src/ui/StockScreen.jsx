@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { Head, Ico, SyncButton, Tile } from './components.jsx';
 import { daysLabel, isUrgent, plural, dayMonth } from './format.js';
 import { labelTodo } from '../core/nutrition.js';
@@ -125,7 +126,7 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
         </>
       )}
       </div>
-      {adding && (
+      {adding && createPortal(
         <div class="sheet-wrap" onClick={(e) => e.target === e.currentTarget && setAdding(false)}>
           <div class="sheet sheet-auto" role="dialog" aria-label="Додати">
             <div class="sheet-handle" />
@@ -144,7 +145,8 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
             </button>
             <button class="btn-ghost" onClick={() => setAdding(false)}>Скасувати</button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </main>
   );

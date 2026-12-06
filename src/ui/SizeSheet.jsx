@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { Ico } from './components.jsx';
 import { amount, unitLabel } from './format.js';
 import { parseBought } from '../core/model.js';
@@ -19,7 +20,8 @@ export function SizeSheet({ x, size, onPick, onMakeDefault, onClose }) {
   const value = Number(String(custom).replace(',', '.'));
   const valid = value > 0;
 
-  return (
+  // Портал у body: екран-оболонка (position: fixed) — окремий шар, і шторка всередині нього опинялась під нижньою навігацією.
+  return createPortal(
     <div class="sheet-wrap" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class="sheet sheet-auto" role="dialog" aria-label="Розмір упаковки">
         <div class="sheet-handle" />
@@ -47,6 +49,7 @@ export function SizeSheet({ x, size, onPick, onMakeDefault, onClose }) {
           </button>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
