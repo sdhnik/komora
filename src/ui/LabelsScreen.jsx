@@ -1,5 +1,5 @@
 import { Head, Ico, Tile } from './components.jsx';
-import { labelTodo, typicalFields, nutritionLine } from '../core/nutrition.js';
+import { labelTodo, typicalFields, nutritionLine, labelOf, currentCode, hasNutrition } from '../core/nutrition.js';
 import { plural } from './format.js';
 import { LabelForm } from './LabelForm.jsx';
 
@@ -58,10 +58,33 @@ export function LabelsScreen({ data, act, back, open }) {
   );
 }
 
-/** Редагування етикетки одного товару (з картки товару). */
-export function LabelScreen({ data, item, act, back, replace }) {
+/** Редагування етикетки одного товару (з картки товару). code — етикетка конкретного штрихкоду (марки). */
+export function LabelScreen({ data, item, code, act, back, replace }) {
   if (!item) return null;
   const p = item.product;
+  if (code) {
+    const own = labelOf(p, code);
+    return (
+      <LabelForm
+        title="Етикетка марки"
+        sub={`${code} · на 100 г`}
+        off={null}
+        target={p}
+        fixed
+        code={code}
+        initial={own ?? {}}
+        copyFrom={!own && hasNutrition(p) ? { kcal100: p.kcal100, protein100: p.protein100, carbs100: p.carbs100, fat100: p.fat100 } : null}
+        products={data.products}
+        onClose={back}
+        onSave={async ({ fields, brand }) => {
+          const f = { ...fields, nutritionSource: 'label' };
+          if (code === currentCode(p) || !hasNutrition(p)) await act.saveLabel(p, f, code, { name: brand });
+          else await act.saveCodeLabel(p, code, f, { name: brand });
+          back();
+        }}
+      />
+    );
+  }
   return (
     <LabelForm
       title="Етикетка"

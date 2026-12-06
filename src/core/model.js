@@ -3,7 +3,7 @@
 // Усі функції чисті: на вході товар, події, налаштування і дата, на виході дані.
 
 import { CHECK_DAYS, LEARN, OVERDUE_DAYS, COOK } from './constants.js';
-import { daysBetween, nextShoppingDay, addDays } from './dates.js';
+import { daysBetween, nextShoppingDay, addDays, isoWeekday } from './dates.js';
 import { menuFilter } from './menu.js';
 
 /** Початкова швидкість споживання r, одиниць `unit` на день. */
@@ -182,6 +182,19 @@ export function forecast(product, state, settings, today) {
 export const cookOf = (usage, productId) =>
   (usage?.start && usage.byProduct?.has(productId) ? { start: usage.start, items: usage.byProduct.get(productId) } : null);
 
+/**
+ * «Купую й одразу з'їдаю» (сінабон): дні тижня ISO, коли товар з'являється у Списку. [] — звичайний запас.
+ * Такий товар не має залишку, не вчиться й не йде в перевірку.
+ */
+export const buyDaysOf = (p) => String(p.buyDays ?? '').split(/[,\s]+/).map(Number).filter((d) => d >= 1 && d <= 7);
+export const isEatNow = (p) => buyDaysOf(p).length > 0;
+
+/** Товар «одразу з'їдаю» у Списку: сьогодні його день і сьогодні його ще не купили. */
+export function eatNowDue(product, history, today) {
+  if (!buyDaysOf(product).includes(isoWeekday(today))) return false;
+  return !history.some((e) => e.type === 'bought' && e.date === today);
+}
+
 const STORAGE_ORDER = { cupboard: 0, fridge: 1, freezer: 2 };
 
 /**
@@ -195,12 +208,17 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
   const items = products
     .filter((p) => !p.archived)
     .map((p) => {
+      if (isEatNow(p)) {
+        const state = { ...replay(p, events, today), status: 'eat', stock: null, zeroAt: null };
+        return { product: p, state, eat: true, due: eatNowDue(p, state.history, today), days: null, group: 'eat', packs: 1, need: null, checkReason: null, offMenu: false };
+      }
       const state = replay(p, events, today, cookOf(usage, p.id));
       return { product: p, state, ...forecast(p, state, settings, today), offMenu: off(p) };
     });
 
   const byDays = (a, b) => (a.days ?? -1) - (b.days ?? -1);
-  const list = items.filter((x) => x.group === 'now' && !x.offMenu).sort(byDays);
+  const list = items.filter((x) => x.group === 'now' && !x.offMenu).sort(byDays)
+    .concat(items.filter((x) => x.eat && x.due));
   const offMenu = items.filter((x) => x.group === 'now' && x.offMenu).sort(byDays);
   const check = items
     .filter((x) => x.checkReason && !x.offMenu)
@@ -210,8 +228,9 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
     next: items.filter((x) => x.group === 'next').sort(byDays),
     stock: items.filter((x) => x.group === 'stock').sort(byDays),
     unknown: items.filter((x) => x.group === 'unknown'),
+    eat: items.filter((x) => x.eat),
   };
-  const known = items.filter((x) => x.state.status === 'known').length;
+  const known = items.filter((x) => x.state.status === 'known' || x.eat).length;
 
   return { today, trip, H, items, list, offMenu, check, groups, known, total: items.length };
 }

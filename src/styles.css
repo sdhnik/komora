@@ -502,3 +502,14 @@ button:disabled { cursor: default; }
 
 /* Відступ під таб-бар: padding-bottom у прокручуваному flex-контейнері Chrome губить, тож окремий блок. */
 .scroll::after { content: ''; flex: none; height: calc(104px + var(--safe-b)); }
+
+/* Штрихкоди в картці товару: кожен код рядком, марка й калорії */
+.params > .param-link:last-child { border-bottom: 0; }
+.params .code-row { padding: 10px 0; }
+.params .code-row .code-num { font-size: 13px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.params .code-row b { font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.now-badge { font-style: normal; font-size: 11px; font-weight: 600; color: #B8401C; background: #FFEDE5; border-radius: 6px; padding: 1px 6px; }
+
+/* «Купую й одразу з'їдаю»: дні тижня */
+.chips.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.chips.weekdays button { padding: 0; height: 38px; border-radius: 12px; }

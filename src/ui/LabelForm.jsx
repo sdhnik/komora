@@ -17,10 +17,13 @@ const ROWS = [['kcal100', 'Енергія', 'ккал'], ['protein100', 'Біл�
 /**
  * Форма етикетки: поживність на 100 г, упаковка, вага штуки і (якщо товар не заданий) вибір товару.
  * off — дані з Open Food Facts або null; target — товар, якщо він уже відомий; fixed — товар не змінюється.
- * onSave({ target | null, newName, fields }) — target null і newName означає «новий товар».
+ * onSave({ target | null, newName, fields, brand, codeSize }) — target null і newName означає «новий товар»;
+ * brand — назва марки для етикетки штрихкоду, codeSize — розмір упаковки цієї марки в одиницях товару.
+ * initial — цифри для старту замість цифр товару (етикетка конкретного штрихкоду); code — штрихкод цієї етикетки;
+ * copyFrom — етикетка іншої марки того ж товару, яку можна взяти одним дотиком.
  */
-export function LabelForm({ title, sub, off, target, fixed, products, onSave, onClose, onRescan, saveLabel = 'Зберегти' }) {
-  const base = off ?? (target && hasNutrition(target) ? target : {});
+export function LabelForm({ title, sub, off, target, fixed, products, onSave, onClose, onRescan, saveLabel = 'Зберегти', initial, code, copyFrom }) {
+  const base = off ?? initial ?? (target && hasNutrition(target) ? target : {});
   const [vals, setVals] = useState(() => Object.fromEntries(ROWS.map(([k]) => [k, str(base[k])])));
   const suggestions = fixed ? [] : suggestProducts(products, off?.name ?? '', 2, off?.icon);
   const [chosen, setChosen] = useState(() => target ?? suggestions[0] ?? null);
@@ -28,6 +31,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
   const [newName, setNewName] = useState(() => (off?.name ?? '').split(' · ')[0]);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [brand, setBrand] = useState(() => off?.name ?? initial?.name ?? '');
 
   const p = isNew ? null : chosen;
   const offSize = p ? sizeInUnit(off, p) : null;
@@ -47,7 +51,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
     const fields = { ...nums, nutritionSource: off ? 'off' : 'label' };
     if (pieceNum) fields.gramsPerPiece = pieceNum; // і для нештучного: рецепти можуть рахувати кубиками, скибками
     if (sizeDiffers && packChoice === 'new') fields.packSize = offSize;
-    try { await onSave({ target: isNew ? null : p, newName: newName.trim(), fields }); } finally { setBusy(false); }
+    try { await onSave({ target: isNew ? null : p, newName: newName.trim(), fields, brand: brand.trim() || undefined, codeSize: offSize || initial?.packSize || undefined }); } finally { setBusy(false); }
   };
 
   const [photo, setPhoto] = useState(null); // { busy } | { error } | { ok } | null
@@ -97,6 +101,12 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
           </span>
         </label>
       )}
+      {off?.kcal100 == null && copyFrom && (
+        <button class="card photo-btn" onClick={() => setVals(Object.fromEntries(ROWS.map(([k]) => [k, str(copyFrom[k])])))}>
+          <span class="tile soft"><Ico name="tag" size={22} width={1.9} /></span>
+          <span><b>Такі самі, як в іншої марки?</b><small>Взяти {copyFrom.name ? `«${copyFrom.name}»: ` : ''}{str(copyFrom.kcal100)} ккал</small></span>
+        </button>
+      )}
       {off?.kcal100 == null && p && typicalFor(p) && (
         <button class="card photo-btn" onClick={() => { const t = typicalFor(p); setVals({ kcal100: str(t.kcal), protein100: str(t.protein), carbs100: str(t.carbs), fat100: str(t.fat) }); }}>
           <span class="tile soft"><Ico name="tag" size={22} width={1.9} /></span>
@@ -113,6 +123,15 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
           </label>
         ))}
       </div>
+
+      {code && (
+        <div class="card qblock">
+          <label class="name-field">
+            <span>Марка</span>
+            <input value={brand} placeholder="необов’язково" onInput={(e) => setBrand(e.currentTarget.value)} />
+          </label>
+        </div>
+      )}
 
       {!fixed && (
         <div class="card qblock">

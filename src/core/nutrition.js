@@ -148,6 +148,96 @@ export const withCode = (p, code) => {
 };
 export const withoutCode = (p, code) => codesOf(p).filter((c) => c !== normCode(code)).join(',');
 
+// ---------- етикетка кожного штрихкоду (ядро 1.8) ----------
+// codeLabels — JSON { код: { name, kcal100, protein100, carbs100, fat100, packSize } }, codeNow — марка, куплена останньою.
+// Цифри codeNow стоять у kcal100…fat100 самого товару: Піч і Безмін читають лише їх.
+// Товари до 1.8 мають цифри без прив'язки: вони належать першому коду, доки codeLabels порожнє.
+
+const NUTR = ['kcal100', 'protein100', 'carbs100', 'fat100'];
+const pickNutr = (o) => Object.fromEntries(NUTR.filter((k) => typeof o[k] === 'number' && Number.isFinite(o[k])).map((k) => [k, o[k]]));
+
+function storedLabels(p) {
+  try {
+    const m = JSON.parse(p.codeLabels || '{}');
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Код, чиї цифри зараз у товарі, або null. */
+export function currentCode(p) {
+  const codes = codesOf(p);
+  if (p.codeNow && codes.includes(p.codeNow)) return p.codeNow;
+  if (!p.codeNow && Object.keys(storedLabels(p)).length === 0 && hasNutrition(p)) return codes[0] ?? null;
+  return null;
+}
+
+/** Етикетки всіх кодів товару, разом з неявною етикеткою поточного коду. */
+export function labelMap(p) {
+  const m = storedLabels(p);
+  const codes = new Set(codesOf(p));
+  const out = Object.fromEntries(Object.entries(m).filter(([c]) => codes.has(c)));
+  const cur = currentCode(p);
+  if (cur && !out[cur] && hasNutrition(p)) out[cur] = pickNutr(p);
+  return out;
+}
+
+/** Етикетка коду або null. */
+export const labelOf = (p, code) => labelMap(p)[normCode(code)] ?? null;
+
+const json = (m) => (Object.keys(m).length ? JSON.stringify(m) : '');
+
+/**
+ * Зміни товару: етикетка коду code (name, kcal100…, packSize). makeCurrent — цифри стають цифрами товару.
+ * Без коду — правка поточних цифр товару (і етикетки поточного коду, якщо він є).
+ */
+export function withLabel(p, code, fields, { name, packSize, makeCurrent = true } = {}) {
+  const c = normCode(code);
+  const m = labelMap(p);
+  const nutr = pickNutr(fields);
+  if (!c) {
+    const cur = currentCode(p);
+    if (cur) m[cur] = { ...m[cur], ...nutr };
+    return { ...fields, codeLabels: json(m), ...(cur ? { codeNow: cur } : {}) };
+  }
+  const prev = m[c] ?? {};
+  const label = { ...nutr };
+  const nm = name ?? prev.name;
+  if (nm) label.name = nm;
+  const size = packSize ?? prev.packSize;
+  if (size) label.packSize = size;
+  m[c] = label;
+  const patch = { barcode: withCode(p, c), codeLabels: json(m) };
+  if (makeCurrent || c === currentCode(p)) Object.assign(patch, fields, { codeNow: c });
+  else { const cur = currentCode(p); if (cur) patch.codeNow = cur; }
+  return patch;
+}
+
+/** Купили (відсканували) марку code: її етикетка стає цифрами товару. null — нічого не змінюється. */
+export function useCode(p, code) {
+  const c = normCode(code);
+  const m = labelMap(p);
+  if (!m[c] || c === currentCode(p)) return null;
+  return { ...pickNutr(m[c]), codeLabels: json(m), codeNow: c, nutritionSource: p.nutritionSource ?? 'label' };
+}
+
+/** Прибрати код з товару разом з його етикеткою. Цифри товару лишаються. */
+export function dropCode(p, code) {
+  const c = normCode(code);
+  const m = labelMap(p);
+  const cur = currentCode(p);
+  delete m[c];
+  return { barcode: withoutCode(p, c), codeLabels: json(m), codeNow: cur && cur !== c ? cur : '-' };
+}
+
+/** Рядок картки для коду: «Lidl · 250 ккал» або «без етикетки». */
+export function codeLine(p, code) {
+  const l = labelOf(p, code);
+  if (!l) return 'без етикетки';
+  return [l.name, typeof l.kcal100 === 'number' ? `${String(Math.round(l.kcal100 * 10) / 10).replace('.', ',')} ккал` : null].filter(Boolean).join(' · ') || 'етикетка є';
+}
+
 /** Короткий рядок для картки: «73 ккал · Б 8 · В 3,6 · Ж 2». */
 export function nutritionLine(p) {
   if (!hasNutrition(p)) return null;

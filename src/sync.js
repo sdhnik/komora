@@ -37,6 +37,11 @@ export function parseProduct(r) {
     fat100: NUM(r.fat100),
     nutritionSource: r.nutritionSource ? String(r.nutritionSource) : undefined,
     gramsPerPiece: NUM(r.gramsPerPiece),
+    // ядро 1.8: етикетка кожного штрихкоду й марка, куплена останньою
+    codeLabels: r.codeLabels ? String(r.codeLabels) : '',
+    codeNow: r.codeNow ? String(r.codeNow) : '',
+    // ядро 1.8: «купую й одразу з'їдаю» — дні тижня ISO через кому
+    buyDays: String(r.buyDays ?? '').split(/[,\s]+/).map(Number).filter((d) => d >= 1 && d <= 7).join(','),
     // назви для магазину (ядро 1.4.0)
     nameEn: r.nameEn ? String(r.nameEn) : undefined,
     nameEl: r.nameEl ? String(r.nameEl) : undefined,

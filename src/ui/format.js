@@ -99,3 +99,9 @@ export const CHECK_OPTIONS = [
   { id: 'more', label: 'Більше двох тижнів', hint: 'поки не потрібно' },
 ];
 export const CHECK_LABEL = { none: '«Вже нема»', week: '«До тижня»', twoWeeks: '«1–2 тижні»', more: '«Більше двох тижнів»', unknown: '«Не знаю»' };
+
+// «Купую й одразу з'їдаю»: дні тижня ISO (1 = понеділок).
+export const WEEKDAY_SHORT = ['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+const EVERY = ['', 'щопонеділка', 'щовівторка', 'щосереди', 'щочетверга', 'щоп’ятниці', 'щосуботи', 'щонеділі'];
+/** «щосуботи» або «Сб, Нд». */
+export const buyDaysLabel = (days) => (days.length === 1 ? EVERY[days[0]] : [...days].sort().map((d) => WEEKDAY_SHORT[d]).join(', '));

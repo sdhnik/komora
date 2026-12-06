@@ -22,7 +22,7 @@ import { guessProduct } from '../core/catalog.js';
 import { draftToProduct } from './ProductForm.jsx';
 import { SpicesScreen } from './SpicesScreen.jsx';
 import { spiceProduct, existingSpice } from '../core/spices.js';
-import { withCode, withoutCode, typicalFields } from '../core/nutrition.js';
+import { withCode, typicalFields, withLabel, labelOf, useCode, dropCode, hasNutrition } from '../core/nutrition.js';
 
 // Маршрут: вкладка (list | stock) + необов'язковий екран поверх неї.
 // Екрани поверх кладуться в history, тож системна кнопка «назад» на Android працює.
@@ -180,7 +180,10 @@ export function App() {
     });
 
   const act = {
-    buy: async (p, packs, size) => {
+    // code — відсканований у магазині штрихкод: калорії товару тепер з етикетки цієї марки.
+    buy: async (p, packs, size, code = null) => {
+      const patch = code ? useCode(p, code) : null;
+      if (patch) await saveProduct({ ...p, ...patch });
       const ev = await addEvent(p.id, 'bought', boughtValue(packs, size, p));
       await reload();
       withUndo(`Куплено: ${p.name}`, ev);
@@ -257,16 +260,39 @@ export function App() {
       await reload();
     },
     // ---------- етикетки ----------
-    saveLabel: async (p, fields, code = null) => {
-      const saved = await saveProduct({ ...p, ...fields, barcode: code ? withCode(p, code) : p.barcode ?? '' });
+    // Етикетка з упаковки в руках: з кодом — це марка «зараз удома»; без коду — правка поточних цифр.
+    saveLabel: async (p, fields, code = null, { name, packSize } = {}) => {
+      const saved = await saveProduct({ ...p, ...withLabel(p, code, fields, { name, packSize }) });
       await reload();
       return saved;
     },
-    createFromLabel: async (name, fields, code, off) => {
+    // Етикетка іншої марки з картки товару: цифри товару міняються, лише якщо це поточна марка.
+    saveCodeLabel: async (p, code, fields, { name, packSize } = {}) => {
+      const saved = await saveProduct({ ...p, ...withLabel(p, code, fields, { name, packSize, makeCurrent: !hasNutrition(p) }) });
+      await reload();
+      showToast('Збережено');
+      return saved;
+    },
+    useCode: async (p, code) => {
+      const patch = useCode(p, code);
+      if (!patch) return p;
+      const saved = await saveProduct({ ...p, ...patch });
+      await reload();
+      showToast(`Зараз удома: ${labelOf(saved, code)?.name ?? code}`);
+      return saved;
+    },
+    dropCode: async (p, code) => {
+      const before = { ...p };
+      await saveProduct({ ...p, ...dropCode(p, code) });
+      await reload();
+      showToast('Штрихкод видалено', async () => { clearTimeout(timer.current); setToast(null); await saveProduct(before); await reload(); });
+    },
+    createFromLabel: async (name, fields, code, off, { packSize } = {}) => {
       const guess = guessProduct(name);
       const draft = { name, ...guess };
       if (off?.size && off.unit && !['piece', 'loaf'].includes(guess.packType)) Object.assign(draft, { packSize: off.size, unit: off.unit, packType: guess.packType === 'weight' ? 'package' : guess.packType });
-      const saved = await saveProduct({ ...draftToProduct(draft), ...fields, barcode: code ? String(code) : '' });
+      const base = { ...draftToProduct(draft), barcode: '' };
+      const saved = await saveProduct({ ...base, ...fields, ...(code ? withLabel(base, code, fields, { name: off?.name, packSize }) : {}) });
       await reload();
       showToast(`Додано: ${name}`);
       return saved;
@@ -282,9 +308,16 @@ export function App() {
       if (!quiet) showToast(`Штрихкод додано: ${p.name}`);
       return saved;
     },
+    // Код переходить разом з етикеткою своєї марки.
     moveCode: async (from, to, code) => {
-      await saveProduct({ ...from, barcode: withoutCode(from, code) });
-      const saved = await saveProduct({ ...to, barcode: withCode(to, code) });
+      const label = labelOf(from, code);
+      await saveProduct({ ...from, ...dropCode(from, code) });
+      const patch = label
+        ? withLabel(to, code, { ...label, nutritionSource: from.nutritionSource ?? 'label' }, { name: label.name, packSize: label.packSize, makeCurrent: !hasNutrition(to) })
+        : { barcode: withCode(to, code) };
+      delete patch.name;
+      delete patch.packSize;
+      const saved = await saveProduct({ ...to, ...patch });
       await reload();
       showToast(`Штрихкод перенесено: ${to.name}`);
       return saved;
@@ -348,7 +381,7 @@ export function App() {
   else if (route.screen === 'settings') screen = <SettingsScreen {...common} />;
   else if (route.screen === 'spices') screen = <SpicesScreen {...common} />;
   else if (route.screen === 'labels') screen = <LabelsScreen {...common} />;
-  else if (route.screen === 'label') screen = <LabelScreen {...common} key={route.id} item={itemFor(route.id)} />;
+  else if (route.screen === 'label') screen = <LabelScreen {...common} key={`${route.id}-${route.code ?? ''}`} item={itemFor(route.id)} code={route.code} />;
   else if (route.screen === 'scan') screen = <ScanScreen {...common} key={`${route.mode}-${route.targetId ?? ''}`} mode={route.mode} targetId={route.targetId} refresh={route.refresh} />;
   else if (route.tab === 'stock') screen = <StockScreen {...common} />;
   else screen = <ListScreen {...common} session={session} />;

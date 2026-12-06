@@ -1,10 +1,13 @@
 import { menuStatus } from '../core/menu.js';
-import { parseBought } from '../core/model.js';
+import { parseBought, buyDaysOf, isEatNow } from '../core/model.js';
 import { useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { Head, Ico, Tile } from './components.jsx';
-import { nutritionLine, codesOf } from '../core/nutrition.js';
+import { ProductPicker } from './ProductPicker.jsx';
+import { isoWeekday } from '../core/dates.js';
+import { nutritionLine, codesOf, currentCode, labelOf, codeLine } from '../core/nutrition.js';
 import { foreignLine } from '../core/translate.js';
-import { daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay } from './format.js';
+import { daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay, WEEKDAY_SHORT, buyDaysLabel } from './format.js';
 
 const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414' };
 const GROUP_COLOR = { now: '#FF6A3D', next: '#EDA82F', stock: '#3FA374', unknown: '#C9CDC8' };
@@ -22,6 +25,8 @@ export function ProductScreen({ item, data, today, act, back, open }) {
   const [menu, setMenu] = useState(false);
   const [refine, setRefine] = useState(false);
   const [sure, setSure] = useState(false);
+  const [codeSheet, setCodeSheet] = useState(null); // штрихкод, для якого відкрито дії
+  const [moving, setMoving] = useState(null);
   const menuInfo = item && menuStatus(data?.menuUse, item.product.id);
   if (!item) {
     return (
@@ -36,6 +41,16 @@ export function ProductScreen({ item, data, today, act, back, open }) {
   const [bold, grey] = packLabel(p, 1);
   const width = item.days === null ? 0 : Math.max(3, Math.min(100, Math.round((item.days / 30) * 100)));
   const events = [...st.history].reverse().slice(0, 6);
+  const eat = isEatNow(p);
+  const days = buyDaysOf(p);
+  const codes = codesOf(p);
+  const cur = currentCode(p);
+  // Увімкнути «одразу з'їдаю»: день останньої покупки, а без неї — сьогодні.
+  const lastBuy = [...st.history].reverse().find((e) => e.type === 'bought');
+  const toggleDay = (d) => {
+    const next = days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort();
+    if (next.length) act.saveEdit(p, { buyDays: next.join(',') });
+  };
 
   return (
     <main class="screen no-tabs">
@@ -69,14 +84,20 @@ export function ProductScreen({ item, data, today, act, back, open }) {
           <h1>{p.name}</h1>
         </div>
         {foreignLine(p) && <div class="hero-foreign" lang="en">{foreignLine(p)}</div>}
-        {p.archived ? <span class="badge">в архіві</span> : st.status === 'learning' && <span class="badge">вчиться</span>}
-        <div style={{ fontSize: '17px', fontWeight: 600, color: isUrgent(item.days) ? '#D2401F' : undefined }}>
-          {daysLabel(item.days).replace(/^./, (c) => c.toUpperCase())}
-        </div>
-        <div class="track"><i style={{ width: `${width}%`, background: GROUP_COLOR[item.group] }} /></div>
+        {p.archived ? <span class="badge">в архіві</span> : st.status === 'learning' && !eat && <span class="badge">вчиться</span>}
+        {eat ? (
+          <div style={{ fontSize: '17px', fontWeight: 600 }}>У списку {buyDaysLabel(days)}</div>
+        ) : (
+          <>
+            <div style={{ fontSize: '17px', fontWeight: 600, color: isUrgent(item.days) ? '#D2401F' : undefined }}>
+              {daysLabel(item.days).replace(/^./, (c) => c.toUpperCase())}
+            </div>
+            <div class="track"><i style={{ width: `${width}%`, background: GROUP_COLOR[item.group] }} /></div>
+          </>
+        )}
       </div>
 
-      {!p.archived && (
+      {!p.archived && !eat && (
         <div class="two">
           <button class="btn-big" style={{ height: '52px', fontSize: '15px', borderRadius: '16px' }} onClick={() => act.ranOut(p)}>Закінчилось</button>
           <button class="btn-soft" aria-expanded={refine} onClick={() => setRefine(!refine)}>Уточнити залишок</button>
@@ -96,9 +117,9 @@ export function ProductScreen({ item, data, today, act, back, open }) {
 
       <div class="card params">
         <div><span>Упаковка</span><b>{bold}{grey}</b></div>
-        <div><span>Вистачає</span><b>{rateLabel(p, st.rate)}</b></div>
+        {!eat && <div><span>Вистачає</span><b>{rateLabel(p, st.rate)}</b></div>}
         <div><span>Зберігання</span><b>{STORAGE_LABEL[p.storage] ?? '—'}{p.shelfLifeDays ? ` · до ${p.shelfLifeDays} дн.` : ''}</b></div>
-        <div>
+        {!eat && <div>
           <span>Навчання</span>
           <b>
             {st.status === 'known' ? 'знаю' : (
@@ -108,10 +129,10 @@ export function ProductScreen({ item, data, today, act, back, open }) {
               </>
             )}
           </b>
-        </div>
+        </div>}
       </div>
 
-      {menuInfo && (
+      {menuInfo && !eat && (
         <div class="card qblock">
           <b>Купую й поза рецептами?</b>
           <div class="chips">
@@ -135,9 +156,75 @@ export function ProductScreen({ item, data, today, act, back, open }) {
         </button>
         <div>
           <span>Штрихкоди</span>
-          <span class="codes"><b>{codesOf(p).length || '—'}</b><button class="link-btn" onClick={() => open('scan', { mode: 'attach', targetId: p.id })}>+ додати</button></span>
+          <span class="codes">{codes.length === 0 && <b>—</b>}<button class="link-btn" onClick={() => open('scan', { mode: 'attach', targetId: p.id })}>+ додати</button></span>
         </div>
+        {codes.map((c) => (
+          <button key={c} class="param-link code-row" onClick={() => setCodeSheet(c)}>
+            <span><span class="code-num">{c}</span><b>{codeLine(p, c)}{c === cur && codes.length > 1 ? <i class="now-badge">зараз удома</i> : null}</b></span>
+            <Ico name="chevron" size={16} color="#6E736F" width={2.2} />
+          </button>
+        ))}
       </div>
+
+      {!p.archived && (
+        <div class="card qblock">
+          <b>Купую й одразу з’їдаю?</b>
+          <div class="chips">
+            {[[true, 'Так'], [false, 'Ні, це запас']].map(([v, label]) => (
+              <button key={label} class={eat === v ? 'on' : ''} aria-pressed={eat === v} onClick={() => eat !== v && act.saveEdit(p, { buyDays: v ? String(lastBuy ? isoWeekday(lastBuy.date) : isoWeekday(today)) : '' })}>{label}</button>
+            ))}
+          </div>
+          {eat && (
+            <div class="chips weekdays" role="group" aria-label="Дні, коли товар у списку">
+              {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                <button key={d} class={days.includes(d) ? 'on' : ''} aria-pressed={days.includes(d)} onClick={() => toggleDay(d)}>{WEEKDAY_SHORT[d]}</button>
+              ))}
+            </div>
+          )}
+          <span class="pantry-hint">
+            {eat ? 'Товар з’являється у списку лише в ці дні й зникає, щойно його купили. Залишок і перевірка йому не потрібні.'
+              : 'Для того, що не лежить удома: купили й одразу з’їли.'}
+          </span>
+        </div>
+      )}
+
+      {codeSheet && createPortal(
+        <div class="sheet-wrap" onClick={(e) => e.target === e.currentTarget && setCodeSheet(null)}>
+          <div class="sheet sheet-auto" role="dialog" aria-label="Штрихкод">
+            <div class="sheet-handle" />
+            <div class="sheet-head"><b>{codeSheet}</b></div>
+            <div class="sheet-prod"><Tile icon={p.icon} /><span><b>{labelOf(p, codeSheet)?.name ?? p.name}</b><small>{labelOf(p, codeSheet) ? nutritionLine(labelOf(p, codeSheet)) ?? 'етикетка є' : 'без етикетки'}{codeSheet === cur ? ' · зараз удома' : ''}</small></span></div>
+            {codeSheet !== cur && labelOf(p, codeSheet) && (
+              <button class="add-opt" onClick={() => { act.useCode(p, codeSheet); setCodeSheet(null); }}>
+                <span style={{ background: '#FFEDE5' }}><Ico name="check" size={22} color="#FF6A3D" width={2} /></span>
+                <span><b>Зараз удома ця марка</b><small>калорії рахуватимуться з її етикетки</small></span>
+              </button>
+            )}
+            <button class="add-opt" onClick={() => { const c = codeSheet; setCodeSheet(null); open('label', { id: p.id, code: c }); }}>
+              <span style={{ background: '#E8F3E5' }}><Ico name="tag" size={22} color="#2E7D57" width={2} /></span>
+              <span><b>{labelOf(p, codeSheet) ? 'Етикетка' : 'Заповнити етикетку'}</b><small>калорії, білки, вуглеводи, жири на 100 г</small></span>
+            </button>
+            <button class="add-opt" onClick={() => { setMoving(codeSheet); setCodeSheet(null); }}>
+              <span style={{ background: '#F9EEDA' }}><Ico name="rows" size={22} color="#B8401C" width={2} /></span>
+              <span><b>Перенести до іншого товару</b><small>якщо код додано не туди</small></span>
+            </button>
+            <button class="add-opt" onClick={() => { act.dropCode(p, codeSheet); setCodeSheet(null); }}>
+              <span style={{ background: '#F3E4E1' }}><Ico name="trash" size={22} color="#D2401F" width={2} /></span>
+              <span><b>Видалити штрихкод</b><small>разом з етикеткою цієї марки</small></span>
+            </button>
+            <button class="btn-ghost" onClick={() => setCodeSheet(null)}>Скасувати</button>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {moving && (
+        <ProductPicker
+          products={data.products.filter((x) => x.id !== p.id)}
+          title="До якого товару перенести?"
+          onClose={() => setMoving(null)}
+          onPick={async (to) => { const c = moving; setMoving(null); await act.moveCode(p, to, c); }}
+        />
+      )}
 
       <div class="section-title"><h2>Історія</h2></div>
       <div class="card history">

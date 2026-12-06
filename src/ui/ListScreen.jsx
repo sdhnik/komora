@@ -4,7 +4,8 @@ import { createPortal } from 'preact/compat';
 import { Head, Ico, SyncButton, Tile, Stepper } from './components.jsx';
 import { addDays } from '../core/dates.js';
 import { foreignLine } from '../core/translate.js';
-import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable } from './format.js';
+import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel } from './format.js';
+import { buyDaysOf } from '../core/model.js';
 import { SizeSheet } from './SizeSheet.jsx';
 
 function useLongPress(onLong, ms = 500) {
@@ -72,7 +73,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
             <div class="item-name"><b>{p.name}</b></div>
             <div class="days-row">
               {x.state.status === 'learning' && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
-              <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>
+              {x.eat ? <span class="days">купую {buyDaysLabel(buyDaysOf(p))}</span> : <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>}
             </div>
           </div>
           {sizeEditable(p) ? (

@@ -1,7 +1,7 @@
 {
   "name": "komora",
   "private": true,
-  "version": "0.17.1",
+  "version": "0.18.0",
   "type": "module",
   "description": "Komora — тижневий список покупок, який складається сам",
   "scripts": {

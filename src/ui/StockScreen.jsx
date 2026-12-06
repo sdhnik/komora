@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Head, Ico, SyncButton, Tile } from './components.jsx';
-import { daysLabel, isUrgent, plural, dayMonth } from './format.js';
+import { daysLabel, isUrgent, plural, dayMonth, buyDaysLabel } from './format.js';
+import { buyDaysOf } from '../core/model.js';
 import { labelTodo } from '../core/nutrition.js';
 
 const GROUPS = [
@@ -9,6 +10,7 @@ const GROUPS = [
   ['next', 'Наступного тижня', '#EDA82F'],
   ['stock', 'Є запас', '#3FA374'],
   ['unknown', 'Залишок невідомий', '#A4A9A5'],
+  ['eat', 'Купую й одразу з’їдаю', '#C9CDC8'],
 ];
 
 function Row({ x, color, onBuy, onOpen }) {
@@ -21,8 +23,12 @@ function Row({ x, color, onBuy, onOpen }) {
       <Tile icon={p.icon} />
       <div class="row-main">
         <div class="item-name"><b>{p.name}</b>{x.state.status === 'learning' && <span class="badge">вчиться</span>}</div>
-        <div class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</div>
-        <div class="bar"><i style={{ width: `${width}%`, background: color }} /></div>
+        {x.eat ? <div class="days">у списку {buyDaysLabel(buyDaysOf(p))}</div> : (
+          <>
+            <div class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</div>
+            <div class="bar"><i style={{ width: `${width}%`, background: color }} /></div>
+          </>
+        )}
       </div>
       <button
         class={`circle ${done ? 'done' : ''}`}

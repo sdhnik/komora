@@ -3,7 +3,7 @@ import { Ico, Tile, Stepper } from './components.jsx';
 import { Scanner, detectInFile, canScan } from './Scanner.jsx';
 import { LabelForm } from './LabelForm.jsx';
 import { ProductPicker } from './ProductPicker.jsx';
-import { findByCode, fetchOff, hasNutrition, nutritionLine, normCode } from '../core/nutrition.js';
+import { findByCode, fetchOff, hasNutrition, nutritionLine, normCode, labelOf, currentCode } from '../core/nutrition.js';
 import { packLabel } from './format.js';
 
 const TITLES = { labels: 'Етикетки', add: 'Сканер', attach: 'Новий штрихкод', shop: 'Магазин' };
@@ -39,21 +39,26 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
     const known = findByCode(products, code);
 
     if (mode === 'shop') {
-      if (known) setStep({ kind: 'buy', product: known, packs: packsFor(known) });
+      if (known) setStep({ kind: 'buy', product: known, packs: packsFor(known), code });
       else setStep({ kind: 'unknownShop', code });
       return;
     }
     if (mode === 'attach') {
       if (!target) return back();
-      if (known?.id === target.id) { act.later('Цей штрихкод уже тут'); return back(); }
-      if (known) { setStep({ kind: 'move', code, from: known }); return; }
-      if (hasNutrition(target) && !refresh) { await act.attachCode(target, code); return back(); }
-      lookup(code, target);
+      // Свій код: ця марка зараз удома (а без етикетки — заповнити її).
+      if (known?.id === target.id && !refresh) {
+        if (!labelOf(target, code)) { lookup(code, target); return; }
+        if (code !== currentCode(target)) await act.useCode(target, code);
+        else act.later('Ця марка вже зараз удома');
+        return back();
+      }
+      if (known && known.id !== target.id) { setStep({ kind: 'move', code, from: known }); return; }
+      lookup(code, target); // нова марка: своя етикетка
       return;
     }
     if (known) {
       if (mode === 'add') { replace('product', { id: known.id }); return; }
-      if (hasNutrition(known)) { flash(`Вже є: ${known.name}`); return; }
+      if (labelOf(known, code)) { flash(`Вже є: ${known.name}`); return; }
       lookup(code, known);
       return;
     }
@@ -66,6 +71,10 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
   // ---------- форма етикетки ----------
   if (step.kind === 'label') {
     const fixed = !!step.target;
+    // Етикетка конкретної марки: старт з її цифр (нова марка — з порожніх), інша марка — одним дотиком.
+    const own = step.target && step.code ? labelOf(step.target, step.code) : null;
+    const cur = step.target && currentCode(step.target);
+    const copyFrom = step.target && step.code && !own && hasNutrition(step.target) ? { ...(cur ? labelOf(step.target, cur) : {}), kcal100: step.target.kcal100, protein100: step.target.protein100, carbs100: step.target.carbs100, fat100: step.target.fat100 } : null;
     return (
       <LabelForm
         key={step.code}
@@ -75,11 +84,16 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
         target={step.target}
         fixed={fixed}
         products={products}
+        code={step.code}
+        initial={step.target && step.code ? own ?? {} : undefined}
+        copyFrom={copyFrom}
         saveLabel={mode === 'labels' ? 'Зберегти й далі' : 'Зберегти'}
         onClose={mode === 'attach' ? back : toCamera}
-        onSave={async ({ target: t, newName, fields }) => {
+        onSave={async ({ target: t, newName, fields, brand, codeSize }) => {
           const before = t ? { ...t } : null;
-          const p = t ? await act.saveLabel(t, fields, step.code) : await act.createFromLabel(newName, fields, step.code, step.off);
+          const p = t
+            ? await act.saveLabel(t, fields, step.code, { name: brand, packSize: codeSize })
+            : await act.createFromLabel(newName, fields, step.code, brand ? { ...step.off, name: brand } : step.off, { packSize: codeSize });
           if (mode === 'labels') {
             setSaved([{ product: p, before }, ...saved]);
             toCamera();
@@ -147,7 +161,7 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
           <div class="sheet-prod"><Tile icon={step.from.icon} /><span><b>{step.from.name}</b><small>Перенести штрихкод у «{target.name}»?</small></span></div>
           <div class="two">
             <button class="btn-soft flat" onClick={toCamera}>Скасувати</button>
-            <button class="btn-big mid" onClick={async () => { const t = await act.moveCode(step.from, target, step.code); if (!hasNutrition(t) || refresh) lookup(step.code, t); else back(); }}>Перенести</button>
+            <button class="btn-big mid" onClick={async () => { const t = await act.moveCode(step.from, target, step.code); if (!labelOf(t, step.code) || refresh) lookup(step.code, t); else back(); }}>Перенести</button>
           </div>
         </Sheet>
       )}
@@ -159,7 +173,7 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
             <span><b>{step.product.name}</b>{inList(step.product) ? <small class="ok">є в списку · {packLabel(step.product, step.packs).join('')}</small> : <small>Не в списку. Купили?</small>}</span>
           </div>
           <div class="buy-qty"><span>Скільки взяли?</span><Stepper value={step.packs} onDec={() => setStep({ ...step, packs: Math.max(1, step.packs - 1) })} onInc={() => setStep({ ...step, packs: step.packs + 1 })} /></div>
-          <button class="btn-big" onClick={async () => { await act.buy(step.product, step.packs, step.product.packSize); toCamera(); }}>Куплено</button>
+          <button class="btn-big" onClick={async () => { await act.buy(step.product, step.packs, labelOf(step.product, step.code)?.packSize ?? step.product.packSize, step.code); toCamera(); }}>Куплено</button>
           <button class="btn-ghost" onClick={toCamera}>Скасувати</button>
         </Sheet>
       )}
@@ -171,7 +185,7 @@ export function ScanScreen({ mode = 'add', targetId, refresh, data, week, act, b
           onClose={toCamera}
           onPick={async (p) => {
             const fresh = await act.attachCode(p, step.code, { quiet: true });
-            setStep({ kind: 'buy', product: fresh, packs: packsFor(p) });
+            setStep({ kind: 'buy', product: fresh, packs: packsFor(p), code: step.code });
           }}
         />
       )}
