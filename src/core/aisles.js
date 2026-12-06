@@ -60,3 +60,6 @@ export function groupByAisle(items, saved) {
   for (const x of items) groups.get(aisleOf(x.product)).push(x);
   return [...groups].filter(([, xs]) => xs.length).map(([id, xs]) => ({ id, name: aisleName(id), items: xs }));
 }
+
+/** Ті самі позиції, упорядковані за відділами (без заголовків): для «Запасів». */
+export const sortByAisle = (items, saved) => groupByAisle(items, saved).flatMap((g) => g.items);

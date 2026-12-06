@@ -4,6 +4,7 @@ import { Head, Ico, SyncButton, Tile } from './components.jsx';
 import { daysLabel, isUrgent, plural, dayMonth, buyDaysLabel } from './format.js';
 import { buyDaysOf } from '../core/model.js';
 import { labelTodo } from '../core/nutrition.js';
+import { sortByAisle } from '../core/aisles.js';
 
 const GROUPS = [
   ['now', 'Цього тижня', '#FF6A3D'],
@@ -51,7 +52,7 @@ export function StockScreen({ week, data, pending, sync, account, act, open }) {
   const match = (x) => !query || x.product.name.toLowerCase().includes(query);
   const learning = week.items.filter((x) => x.state.status === 'learning').length;
   const archived = data.products.filter((p) => p.archived);
-  const groups = GROUPS.map(([id, title, color]) => ({ id, title, color, rows: week.groups[id].filter(match) })).filter((g) => g.rows.length);
+  const groups = GROUPS.map(([id, title, color]) => ({ id, title, color, rows: sortByAisle(week.groups[id].filter(match), data.settings.aisleOrder) })).filter((g) => g.rows.length);
 
   return (
     <main class="screen shell">

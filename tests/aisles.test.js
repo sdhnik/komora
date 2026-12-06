@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aisleOf, aisleOrder, moveAisle, groupByAisle, AISLES } from '../src/core/aisles.js';
+import { aisleOf, aisleOrder, moveAisle, groupByAisle, sortByAisle, AISLES } from '../src/core/aisles.js';
 
 const P = (id, icon, aisle = '') => ({ product: { id, icon, aisle } });
 
@@ -25,5 +25,6 @@ describe('відділи магазину', () => {
     const g = groupByAisle([P('a', 'milk'), P('b', 'tomato'), P('c', 'egg')], ['dairy']);
     expect(g.map((x) => x.id)).toEqual(['dairy', 'produce']);
     expect(g[0].items.map((x) => x.product.id)).toEqual(['a', 'c']);
+    expect(sortByAisle([P('a', 'milk'), P('b', 'tomato'), P('c', 'egg')], null).map((x) => x.product.id)).toEqual(['b', 'a', 'c']);
   });
 });
