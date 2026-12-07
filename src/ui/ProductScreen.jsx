@@ -124,7 +124,9 @@ export function ProductScreen({ item, data, today, act, back, open }) {
           <span><span>Відділ у магазині</span><b>{aisleName(aisleOf(p))}</b></span>
           <Ico name="chevron" size={16} color="#6E736F" width={2.2} />
         </button>
-        <div><span>Зберігання</span><b>{STORAGE_LABEL[p.storage] ?? '—'}{p.shelfLifeDays ? ` · до ${p.shelfLifeDays} дн.` : ''}{p.openDays ? ` · відкрите ${p.openDays} дн.` : ''}{p.freezable ? ' · можна заморозити' : ''}</b></div>
+        <div><span>Зберігання</span><b class="nowrap">{STORAGE_LABEL[p.storage] ?? '—'}{p.shelfLifeDays ? ` · ${p.shelfLifeDays} дн.` : ''}</b></div>
+        {p.openDays ? <div><span>Відкрите</span><b class="nowrap">{p.openDays} дн.</b></div> : null}
+        {p.freezable && <div><span>Залишок</span><b class="nowrap">можна заморозити</b></div>}
         {!eat && <div>
           <span>Навчання</span>
           <b>
