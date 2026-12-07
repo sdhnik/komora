@@ -12,12 +12,12 @@ const C = (k, icon, packType, packSize, unit, lasts, storage, shelf = undefined,
 export const CATALOG = [
   // специфічні продукти страв Печі (перед загальними словами: «молок», «лосос», «арахіс»)
   C('кокосов', 'coconut', 'jar', 400, 'ml', 'month', 'cupboard', null),
-  C('халумі халлумі', 'cheese', 'package', 225, 'g', '2w', 'fridge', 30),
+  C('халумі халлумі', 'halloumi', 'package', 225, 'g', '2w', 'fridge', 30),
   C('слабосол копчен', 'salmon', 'package', 150, 'g', 'week', 'fridge', 10),
   C('кревет', 'shrimp', 'package', 500, 'g', '2w', 'freezer', 90),
   C('баклажан', 'eggplant', 'piece', 1, 'pcs', undefined, 'fridge', 7, 1),
-  C('тахін', 'jar', 'jar', 300, 'g', 'longer', 'cupboard', null),
-  C('гірчиц', 'jar', 'jar', 200, 'g', 'longer', 'fridge', 90),
+  C('тахін', 'tahini', 'jar', 300, 'g', 'longer', 'cupboard', null),
+  C('гірчиц', 'mustard', 'jar', 200, 'g', 'longer', 'fridge', 90),
   C('арахісов паст горіхов паст', 'nuts', 'jar', 350, 'g', 'month', 'cupboard', null),
   C('кунжут', 'nuts', 'pack', 100, 'g', 'longer', 'cupboard', null),
   // молочне

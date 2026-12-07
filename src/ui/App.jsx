@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { migrateIconSet, migrateSpiceIcons, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta } from '../db.js';
 import { syncNow } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
-import { matchIcon, hasIcon, SPICE_ICON_IDS } from '../core/icons.js';
+import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS } from '../core/icons.js';
 import { legacyMatch } from '../core/icons-legacy.js';
 import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
 import { cookUsage } from '../core/cooklog.js';
@@ -105,6 +105,7 @@ export function App() {
     hospoda.init()
       .then(() => migrateIconSet('migr-icons-3', { match: matchIcon, legacyMatch, hasIcon, renamed: RENAMED_ICONS }))
       .then(() => migrateSpiceIcons('migr-spice-icons-1', { match: matchIcon, generic: new Set(['spices', 'dried_herbs', 'sugar', 'herbs']), fresh: SPICE_ICON_IDS }))
+      .then(() => migrateSpiceIcons('migr-new-icons-1', { match: matchIcon, generic: OLD_GENERIC_ICONS, fresh: NEW_ICON_IDS }))
       .catch(() => {}).then(() => reload()).then(() => runSync());
     getMeta('syncState').then((m) => m?.lastSync && setSync((x) => ({ ...x, lastSync: m.lastSync, eventsTotal: m.eventsTotal ?? null })));
     const onPop = (e) => setRoute(e.state?.route ?? { tab: 'list' });

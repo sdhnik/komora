@@ -33,6 +33,11 @@ const BY_ICON = {
   mixed_herbs: ['Mixed herbs', 'Μείγμα μυρωδικών'], bouillon_cubes: ['Stock cubes', 'Κύβοι ζωμού'], vanilla_sugar: ['Vanilla sugar', 'Βανιλιούχος ζάχαρη'],
   sweet_potato: ['Sweet potatoes', 'Γλυκοπατάτες'], crepes: ['Crepes', 'Κρέπες'], pancakes: ['Pancakes', 'Τηγανίτες'], syrnyky: ['Cottage cheese pancakes', 'Τηγανίτες τυριού'],
   cinnamon_roll: ['Cinnamon roll', 'Ρολό κανέλας'], lotion: ['Toiletries', 'Είδη περιποίησης'], bucket: ['Bucket', 'Κουβάς'], herbs: ['Fresh herbs', 'Φρέσκα μυρωδικά'], ginger: ['Ginger', 'Τζίντζερ'],
+  halloumi: ['Halloumi', 'Χαλλούμι'], feta: ['Feta', 'Φέτα'], chicken_liver: ['Chicken liver', 'Συκώτι κοτόπουλο'], peanut_butter: ['Peanut butter', 'Φυστικοβούτυρο'],
+  tahini: ['Tahini', 'Ταχίνι'], granola: ['Granola', 'Γκρανόλα'], sesame: ['Sesame seeds', 'Σουσάμι'], mustard: ['Mustard', 'Μουστάρδα'],
+  baking_powder: ['Baking powder', 'Μπέικιν πάουντερ'], rice_noodles: ['Rice noodles', 'Νουντλς ρυζιού'], coconut_milk: ['Coconut milk', 'Γάλα καρύδας'],
+  cocoa: ['Cocoa', 'Κακάο'], spinach: ['Spinach', 'Σπανάκι'], beef: ['Beef', 'Μοσχάρι'], pork: ['Pork', 'Χοιρινό'], mackerel: ['Mackerel', 'Σκουμπρί'],
+  white_fish: ['White fish fillet', 'Φιλέτο λευκού ψαριού'], green_lentils: ['Green lentils', 'Πράσινες φακές'], turkey: ['Turkey breast', 'Φιλέτο γαλοπούλας'],
 };
 
 // [початки слів у назві, англійська, грецька]: варіанти через пробіл, «a+b» — обидва слова. Перший збіг виграє.
