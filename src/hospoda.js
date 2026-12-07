@@ -2,7 +2,7 @@
 import { createHospoda, TABS } from 'hospoda-core';
 
 export { AuthNeeded } from 'hospoda-core';
-// Колонки, яких ще немає в схемі ядра, на якому стоїть Комора (aisle — з ядра 1.9.0;
+// Колонки, яких ще немає в схемі ядра, на якому стоїть Комора (aisle — з ядра 1.9.0, openDays і freezable — з 1.10.0;
 // решта вже є в 1.8.0): додаються в кінець, повтори відкидаються.
 function withCols(tabs, extra) {
   const out = { ...tabs };
@@ -10,4 +10,4 @@ function withCols(tabs, extra) {
   return out;
 }
 
-export const hospoda = createHospoda({ app: 'komora', tabs: withCols(TABS, { products: ['outsideRecipes', 'buyDays', 'codeLabels', 'codeNow', 'aisle'] }) });
+export const hospoda = createHospoda({ app: 'komora', tabs: withCols(TABS, { products: ['outsideRecipes', 'buyDays', 'codeLabels', 'codeNow', 'aisle', 'openDays', 'freezable'] }) });

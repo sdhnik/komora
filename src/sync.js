@@ -24,6 +24,9 @@ export function parseProduct(r) {
     perWeek: NUM(r.perWeek),
     storage: r.storage || 'cupboard',
     shelfLifeDays: NUM(r.shelfLifeDays) ?? null,
+    // ядро 1.10: для генератора меню — відкрита упаковка живе N днів; залишок можна заморозити
+    openDays: NUM(r.openDays) || undefined,
+    freezable: r.freezable === '' || r.freezable === undefined || r.freezable === null ? undefined : BOOL(r.freezable),
     archived: BOOL(r.archived),
     deleted: BOOL(r.deleted),
     updatedAt: String(r.updatedAt || ''),

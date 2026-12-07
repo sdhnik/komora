@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { migrateIconSet, migrateSpiceIcons, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta } from '../db.js';
+import { migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta } from '../db.js';
 import { syncNow } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
 import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS } from '../core/icons.js';
@@ -19,6 +19,7 @@ import { WelcomeScreen } from './WelcomeScreen.jsx';
 import { ScanScreen } from './ScanScreen.jsx';
 import { LabelsScreen, LabelScreen } from './LabelsScreen.jsx';
 import { guessProduct } from '../core/catalog.js';
+import { storagePatch } from '../core/storage.js';
 import { draftToProduct } from './ProductForm.jsx';
 import { SpicesScreen } from './SpicesScreen.jsx';
 import { spiceProduct, existingSpice } from '../core/spices.js';
@@ -106,6 +107,7 @@ export function App() {
       .then(() => migrateIconSet('migr-icons-3', { match: matchIcon, legacyMatch, hasIcon, renamed: RENAMED_ICONS }))
       .then(() => migrateSpiceIcons('migr-spice-icons-1', { match: matchIcon, generic: new Set(['spices', 'dried_herbs', 'sugar', 'herbs']), fresh: SPICE_ICON_IDS }))
       .then(() => migrateSpiceIcons('migr-new-icons-1', { match: matchIcon, generic: OLD_GENERIC_ICONS, fresh: NEW_ICON_IDS }))
+      .then(() => migrateStorage('migr-storage-1', storagePatch))
       .catch(() => {}).then(() => reload()).then(() => runSync());
     getMeta('syncState').then((m) => m?.lastSync && setSync((x) => ({ ...x, lastSync: m.lastSync, eventsTotal: m.eventsTotal ?? null })));
     const onPop = (e) => setRoute(e.state?.route ?? { tab: 'list' });

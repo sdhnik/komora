@@ -2,6 +2,7 @@
 
 import { autoNames } from '../core/translate.js';
 import { LASTS_DAYS, STORAGE_SHELF } from '../core/constants.js';
+import { storageDefaults } from '../core/storage.js';
 import { amount } from './format.js';
 import { Ico, Stepper } from './components.jsx';
 import { iconUrl, iconTint } from '../core/icons.js';
@@ -18,7 +19,7 @@ const UNIT_LABEL = { g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт' };
 
 /** Чернетка → поля товару для збереження. */
 export function draftToProduct(d) {
-  const base = { name: d.name.trim(), nameEn: (d.nameEn ?? '').trim(), nameEl: (d.nameEl ?? '').trim(), icon: d.icon, packType: d.packType, storage: d.storage, shelfLifeDays: d.shelfLifeDays ?? null, pantry: !!d.pantry };
+  const base = { name: d.name.trim(), nameEn: (d.nameEn ?? '').trim(), nameEl: (d.nameEl ?? '').trim(), icon: d.icon, packType: d.packType, storage: d.storage, shelfLifeDays: d.shelfLifeDays ?? null, openDays: d.openDays || undefined, freezable: !!d.freezable, pantry: !!d.pantry };
   if (d.packType === 'piece') return { ...base, packSize: 1, unit: 'pcs', perWeek: Math.max(1, d.perWeek), daysPerPack: undefined };
   if (d.packType === 'loaf') return { ...base, packSize: 1, unit: 'pcs', daysPerPack: LASTS_DAYS[d.lasts] };
   return { ...base, packSize: Math.max(0.01, Number(String(d.packSize).replace(',', '.')) || 1), unit: d.unit, daysPerPack: LASTS_DAYS[d.lasts] };
@@ -30,7 +31,7 @@ export function productToDraft(p) {
   if (p.daysPerPack) {
     lasts = Object.entries(LASTS_DAYS).reduce((best, [k, v]) => (Math.abs(v - p.daysPerPack) < Math.abs(LASTS_DAYS[best] - p.daysPerPack) ? k : best), 'week');
   }
-  return { name: p.name, nameEn: p.nameEn ?? '', nameEl: p.nameEl ?? '', icon: p.icon, packType: p.packType, packSize: p.packSize, unit: p.unit, lasts, perWeek: p.perWeek ?? 7, storage: p.storage, shelfLifeDays: p.shelfLifeDays ?? null, pantry: !!p.pantry, known: true };
+  return { name: p.name, nameEn: p.nameEn ?? '', nameEl: p.nameEl ?? '', icon: p.icon, packType: p.packType, packSize: p.packSize, unit: p.unit, lasts, perWeek: p.perWeek ?? 7, storage: p.storage, shelfLifeDays: p.shelfLifeDays ?? null, openDays: p.openDays ?? null, freezable: !!p.freezable, pantry: !!p.pantry, known: true };
 }
 
 function Chips({ items, value, onPick, grid }) {
@@ -113,13 +114,26 @@ export function ProductForm({ draft, set, onPickIcon, editName, hint }) {
 
       <div class="card qblock">
         <b>Де зберігаєте?</b>
-        <Chips items={STORAGES} value={d.storage} onPick={(storage) => set({ storage, shelfLifeDays: d.storage === storage ? d.shelfLifeDays : STORAGE_SHELF[storage] })} grid />
+        <Chips items={STORAGES} value={d.storage} onPick={(storage) => set({ storage, shelfLifeDays: d.storage === storage ? d.shelfLifeDays : (storageDefaults({ icon: d.icon, storage, packType: d.packType }).shelf ?? STORAGE_SHELF[storage]) })} grid />
         {editName && (
           <div class="content-row">
             <label for="shelf">Зберігається, днів</label>
             <input id="shelf" inputmode="numeric" placeholder="довго" value={d.shelfLifeDays ?? ''} onInput={(e) => { const v = parseInt(e.currentTarget.value, 10); set({ shelfLifeDays: v > 0 ? v : null }); }} />
           </div>
         )}
+        {editName && (
+          <div class="content-row">
+            <label for="open-days">Відкрита упаковка, днів</label>
+            <input id="open-days" inputmode="numeric" placeholder="—" value={d.openDays ?? ''} onInput={(e) => { const v = parseInt(e.currentTarget.value, 10); set({ openDays: v > 0 ? v : null }); }} />
+          </div>
+        )}
+        {editName && (
+          <div class="content-row">
+            <label>Залишок можна заморозити</label>
+            <Chips items={[['yes', 'Так'], ['no', 'Ні']]} value={d.freezable ? 'yes' : 'no'} onPick={(v) => set({ freezable: v === 'yes' })} />
+          </div>
+        )}
+        {editName && <span class="pantry-hint">Для меню в Печі: швидкопсувне купується рівно на тиждень, а відкрита банка доїдається вчасно.</span>}
       </div>
 
       {editName && (

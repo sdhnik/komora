@@ -168,6 +168,23 @@ export async function migrateSpiceIcons(key, { match, generic, fresh }) {
   return n;
 }
 
+/**
+ * Одноразово уточнює зберігання наявних товарів за іконкою (термін, відкрита упаковка, заморожування):
+ * див. storagePatch у core/storage.js. Повертає кількість змінених товарів.
+ */
+export async function migrateStorage(key, patchOf) {
+  const db = await openKomora();
+  if (await db.get('meta', key)) return 0;
+  let n = 0;
+  for (const p of await db.getAll('products')) {
+    if (p.deleted) continue;
+    const patch = patchOf(p);
+    if (patch) { await saveProduct({ ...p, ...patch }); n++; }
+  }
+  await db.put('meta', true, key);
+  return n;
+}
+
 /** Черга синхронізації. */
 export async function readOutbox() {
   const db = await openKomora();
