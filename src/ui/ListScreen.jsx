@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Head, Ico, SyncButton, Tile, Stepper, useKeptScroll } from './components.jsx';
 import { foreignLine } from '../core/translate.js';
-import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel } from './format.js';
+import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel, dayMonth } from './format.js';
 import { buyDaysOf } from '../core/model.js';
 import { addDays } from '../core/dates.js';
 import { SizeSheet } from './SizeSheet.jsx';
@@ -29,9 +29,11 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
  * Анімація покупки (специфікація, «Дизайн і анімації»):
  * 0–150 мс галочка, 150–400 мс пауза з перекресленою назвою, 400–650 мс картка виїжджає, решта підтягується.
  */
-// «14.12–20.12»: тиждень, під меню якого купується товар.
-const dm = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
-const weekRange = (mon) => (mon ? `${dm(mon)}–${dm(addDays(mon, 6))}` : '');
+// «14–20 грудня» (або «29 грудня – 4 січня»): тиждень, під меню якого купується план.
+const weekRange = (mon) => {
+  const end = addDays(mon, 6);
+  return mon.slice(5, 7) === end.slice(5, 7) ? `${Number(mon.slice(8, 10))}–${dayMonth(end)}` : `${dayMonth(mon)} – ${dayMonth(end)}`;
+};
 
 function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering }) {
   const p = x.product;
@@ -79,7 +81,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
             <div class="days-row">
               {x.state.status === 'learning' && !x.plan && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
               {x.eat ? <span class="days">купую {buyDaysLabel(buyDaysOf(p))}</span>
-                : x.plan ? <span class="days plan">{x.plan.pack.name && x.plan.pack.size !== p.packSize ? `бери «${x.plan.pack.name}»` : `для страв тижня ${weekRange(x.plan.week)}`}</span>
+                : x.plan ? <span class="days plan">{x.plan.pack.name && x.plan.pack.size !== p.packSize ? `бери «${x.plan.pack.name}»` : 'для страв тижня'}</span>
                   : <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>}
             </div>
           </div>
@@ -132,6 +134,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
   const [showOff, setShowOff] = useState(false);
   const boughtIds = new Set(session.map((x) => x.product.id));
   const list = week.list.filter((x) => !boughtIds.has(x.product.id));
+  const planWeek = week.list.find((x) => x.plan)?.plan.week ?? null;
   // Товари страв, яких немає в меню тижня (Піч, «Тиждень»): згорнуто, купити можна й звідси.
   const offMenu = (week.offMenu ?? []).filter((x) => !boughtIds.has(x.product.id));
   const total = list.length + session.length;
@@ -171,7 +174,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
 
       {!empty && (
         <div class="section-title">
-          <h2>Купити цього тижня</h2>
+          <h2>{planWeek ? `Купити на ${weekRange(planWeek)}` : 'Купити цього тижня'}</h2>
           <span>закупи: {shortDate(week.trip)}</span>
         </div>
       )}
