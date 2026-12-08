@@ -2,7 +2,6 @@ import { parseBought } from '../core/model.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Head, Ico, SyncButton, Tile, Stepper, useKeptScroll } from './components.jsx';
-import { addDays } from '../core/dates.js';
 import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel } from './format.js';
 import { buyDaysOf } from '../core/model.js';
@@ -168,7 +167,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       {!empty && (
         <div class="section-title">
           <h2>Купити цього тижня</h2>
-          <span>до {shortDate(addDays(week.trip, 7))}</span>
+          <span>закупи: {shortDate(week.trip)}</span>
         </div>
       )}
 
