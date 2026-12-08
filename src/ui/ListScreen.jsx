@@ -5,6 +5,7 @@ import { Head, Ico, SyncButton, Tile, Stepper, useKeptScroll } from './component
 import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel } from './format.js';
 import { buyDaysOf } from '../core/model.js';
+import { addDays } from '../core/dates.js';
 import { SizeSheet } from './SizeSheet.jsx';
 import { groupByAisle } from '../core/aisles.js';
 
@@ -28,6 +29,10 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
  * Анімація покупки (специфікація, «Дизайн і анімації»):
  * 0–150 мс галочка, 150–400 мс пауза з перекресленою назвою, 400–650 мс картка виїжджає, решта підтягується.
  */
+// «14.12–20.12»: тиждень, під меню якого купується товар.
+const dm = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+const weekRange = (mon) => (mon ? `${dm(mon)}–${dm(addDays(mon, 6))}` : '');
+
 function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering }) {
   const p = x.product;
   const [phase, setPhase] = useState(null); // null | 'check' | 'fade' | 'out'
@@ -74,7 +79,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
             <div class="days-row">
               {x.state.status === 'learning' && !x.plan && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
               {x.eat ? <span class="days">купую {buyDaysLabel(buyDaysOf(p))}</span>
-                : x.plan ? <span class="days plan">{x.plan.pack.name && x.plan.pack.size !== p.packSize ? `бери «${x.plan.pack.name}»` : 'для страв тижня'}</span>
+                : x.plan ? <span class="days plan">{x.plan.pack.name && x.plan.pack.size !== p.packSize ? `бери «${x.plan.pack.name}»` : `для страв тижня ${weekRange(x.plan.week)}`}</span>
                   : <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>}
             </div>
           </div>
