@@ -173,7 +173,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       )}
 
       {!empty && (
-        <div class="section-title">
+        <div class={`section-title ${planWeek ? 'stacked' : ''}`}>
           <h2>{planWeek ? `Купити на ${weekRange(planWeek)}` : 'Купити цього тижня'}</h2>
           <span>закупи: {shortDate(week.trip)}</span>
         </div>
