@@ -29,6 +29,12 @@ describe('план тижня в Коморі', () => {
     expect(weekPlanUse(use, '2026-12-12', '2026-12-13', [{ type: 'bought', productId: 'feta', date: '2026-12-13' }]).requests.size).toBe(0);
     expect(weekPlanUse(use, '2026-12-21', '2026-12-27')).toBeNull(); // плану на ці дні немає
   });
+  it('план без закупів (збережений до Печі 0.10) і план поточного тижня — Список як раніше', () => {
+    expect(weekPlanUse(planUseOf(recipes, ingredients, mealPlan, []), '2026-12-12', '2026-12-13')).toBeNull();
+    const now = [{ id: '2026-12-08/lunchbox', date: '2026-12-08', slot: 'lunchbox', recipeId: 'feta-salad' }];
+    const req = [{ id: '2026-12-07/feta', productId: 'feta', qty: '100', forWeek: '2026-12-07', status: 'open', createdAt: '2026-12-07T10:00:00Z' }];
+    expect(weekPlanUse(planUseOf(recipes, ingredients, now, req), '2026-12-08', '2026-12-13')).toBeNull();
+  });
   it('марка з упаковкою під потребу', () => {
     const p = { packSize: 200, codeLabels: JSON.stringify({ 111: { name: 'Велика', packSize: 400 } }), barcode: '111,222', codeNow: '222' };
     expect(bestPack(p, 300)).toMatchObject({ size: 400, packs: 1, name: 'Велика' });

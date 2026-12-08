@@ -24,6 +24,8 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
   return {
     byRecipe, inRecipes: [...inRecipes],
     plan: mealPlan.filter((r) => str(r.date) && str(r.recipeId) && str(r.status) !== 'dropped').map((r) => ({ date: str(r.date), recipeId: str(r.recipeId) })),
+    // тижні, для яких Піч уже порахувала закупи (будь-який статус): лише тоді Список купує під план
+    requestWeeks: [...new Set(buyRequests.map((r) => str(r.forWeek)).filter(Boolean))],
     requests: buyRequests.filter((r) => str(r.productId) && str(r.status) === 'open' && num(r.qty) > 0)
       .map((r) => ({ productId: str(r.productId), qty: num(r.qty), forWeek: str(r.forWeek), createdAt: str(r.createdAt) })),
   };
@@ -31,22 +33,24 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
 
 /** Понеділок тижня, на який купуємо в день закупів trip (неділя → завтра; понеділок — той самий). */
 export const shopWeekOf = (trip) => (isoWeekday(trip) === 1 ? trip : addDays(trip, 8 - isoWeekday(trip)));
-const mondayOf = (iso) => addDays(iso, 1 - isoWeekday(iso));
 
 /**
- * План на закупи: { menu, requests } або null, якщо на дні від сьогодні до кінця тижня закупів
- * плану немає (тоді Список працює як раніше — за звичними днями й споживанням).
+ * План на закупи: { menu, requests } або null — тоді Список працює як раніше (звичні дні й споживання).
+ * Беремо лише тиждень, на який купуємо в найближчий день закупів, і лише якщо для нього підтверджено план
+ * і Піч порахувала закупи (buyRequests). План, збережений до Печі 0.10, закупів не має — його пропускаємо.
  * menu — як menuUseOf (inRecipes, inMenu, dishesWithDay); requests — Map productId → { qty, since }.
  * Запит, після якого товар уже купили (подія bought з дати запиту), не рахується.
  */
 export function weekPlanUse(planUse, today, trip, events = []) {
   if (!planUse?.plan?.length) return null;
-  const end = addDays(shopWeekOf(trip), 6);
-  const planned = planUse.plan.filter((x) => x.date >= today && x.date <= end);
+  const week = shopWeekOf(trip);
+  if (!(planUse.requestWeeks || []).includes(week)) return null;
+  const end = addDays(week, 6);
+  const planned = planUse.plan.filter((x) => x.date >= week && x.date <= end);
   if (!planned.length) return null;
   const inMenu = new Set();
   for (const x of planned) for (const pid of planUse.byRecipe[x.recipeId] || []) inMenu.add(pid);
-  const weeks = new Set([mondayOf(today), shopWeekOf(trip)]);
+  const weeks = new Set([week]);
   const lastBuy = new Map();
   for (const e of events) if (e.type === 'bought' && (!lastBuy.has(e.productId) || lastBuy.get(e.productId) < e.date)) lastBuy.set(e.productId, e.date);
   const requests = new Map();
