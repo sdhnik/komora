@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Head, Ico, SyncButton, Tile, Stepper, useKeptScroll } from './components.jsx';
 import { foreignLine } from '../core/translate.js';
-import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable, buyDaysLabel, dayMonth } from './format.js';
+import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, plural, sizeEditable, buyDaysLabel, dayNum, numDate } from './format.js';
 import { buyDaysOf } from '../core/model.js';
 import { addDays } from '../core/dates.js';
 import { SizeSheet } from './SizeSheet.jsx';
@@ -29,11 +29,8 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
  * Анімація покупки (специфікація, «Дизайн і анімації»):
  * 0–150 мс галочка, 150–400 мс пауза з перекресленою назвою, 400–650 мс картка виїжджає, решта підтягується.
  */
-// «14–20 грудня» (або «29 грудня – 4 січня»): тиждень, під меню якого купується план.
-const weekRange = (mon) => {
-  const end = addDays(mon, 6);
-  return mon.slice(5, 7) === end.slice(5, 7) ? `${Number(mon.slice(8, 10))}–${dayMonth(end)}` : `${dayMonth(mon)} – ${dayMonth(end)}`;
-};
+// «14.12–20.12»: тиждень, під меню якого купується план.
+const weekRange = (mon) => `${dayNum(mon)}–${dayNum(addDays(mon, 6))}`;
 
 function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering }) {
   const p = x.product;
@@ -173,9 +170,9 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       )}
 
       {!empty && (
-        <div class={`section-title ${planWeek ? 'stacked' : ''}`}>
+        <div class="section-title">
           <h2>{planWeek ? `Купити на ${weekRange(planWeek)}` : 'Купити цього тижня'}</h2>
-          <span>закупи: {shortDate(week.trip)}</span>
+          <span>закупи: {numDate(week.trip)}</span>
         </div>
       )}
 

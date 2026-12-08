@@ -90,6 +90,9 @@ const parts = (iso) => {
 export const dayMonth = (iso) => { const p = parts(iso); return `${p.day} ${MONTHS[p.month]}`; };
 export const longDate = (iso) => { const p = parts(iso); return `${WEEKDAYS[p.wd]}, ${p.day} ${MONTHS[p.month]}`; };
 export const shortDate = (iso) => { const p = parts(iso); return `${WD_SHORT[p.wd]}, ${p.day} ${MONTHS[p.month]}`; };
+/** «13.12» та «нд, 13.12.2026» — для заголовка Списку, що має влазити в один рядок. */
+export const dayNum = (iso) => { const p = parts(iso); return `${p.day}.${String(p.month + 1).padStart(2, '0')}`; };
+export const numDate = (iso) => { const p = parts(iso); return `${WD_SHORT[p.wd]}, ${p.day}.${String(p.month + 1).padStart(2, '0')}.${iso.slice(0, 4)}`; };
 export const shortDay = (iso) => { const p = parts(iso); return `${p.day} ${MONTHS[p.month].slice(0, 3)}`; };
 
 export const CHECK_OPTIONS = [
