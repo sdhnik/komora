@@ -35,6 +35,21 @@ describe('план тижня в Коморі', () => {
     const req = [{ id: '2026-12-07/feta', productId: 'feta', qty: '100', forWeek: '2026-12-07', status: 'open', createdAt: '2026-12-07T10:00:00Z' }];
     expect(weekPlanUse(planUseOf(recipes, ingredients, now, req), '2026-12-08', '2026-12-13')).toBeNull();
   });
+  it('олія: запас уточнили «вистачить надовго» — під план не купуємо, хоч Піч і просила', () => {
+    const products = [{ id: 'oil', name: 'Олія', packType: 'bottle', packSize: 1, unit: 'l', daysPerPack: 30, storage: 'cupboard' }];
+    const ing = [{ recipeId: 'feta-salad', productId: 'oil' }];
+    const req = [{ id: '2026-12-14/oil', productId: 'oil', qty: '1', need: '0.1', forWeek: '2026-12-14', status: 'open', createdAt: '2026-12-08T10:00:00Z' }];
+    const w = weekPlanUse(planUseOf(recipes, ing, mealPlan, req), '2026-12-08', '2026-12-13');
+    const events = [
+      { id: 'a', date: '2026-11-01', productId: 'oil', type: 'added' },
+      { id: 'c', date: '2026-12-08', productId: 'oil', type: 'checked', value: 'more' },
+    ];
+    const week = buildWeek(products, events, DEFAULT_SETTINGS, '2026-12-08', null, w.menu, w.requests);
+    expect(week.list.some((x) => x.product.id === 'oil')).toBe(false);
+    // без уточнення (запас невідомий) — купуємо під план
+    const unknown = buildWeek(products, events.slice(0, 1), DEFAULT_SETTINGS, '2026-12-08', null, w.menu, w.requests);
+    expect(unknown.list.find((x) => x.product.id === 'oil')).toMatchObject({ packs: 1 });
+  });
   it('марка з упаковкою під потребу', () => {
     const p = { packSize: 200, codeLabels: JSON.stringify({ 111: { name: 'Велика', packSize: 400 } }), barcode: '111,222', codeNow: '222' };
     expect(bestPack(p, 300)).toMatchObject({ size: 400, packs: 1, name: 'Велика' });

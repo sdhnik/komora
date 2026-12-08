@@ -5,6 +5,9 @@
 import { CHECK_DAYS, LEARN, OVERDUE_DAYS, COOK } from './constants.js';
 import { daysBetween, nextShoppingDay, addDays, isoWeekday } from './dates.js';
 import { bestPack } from './plan.js';
+
+/** Швидкопсувне: живе після покупки не довше за стільки днів (як у генераторі Печі). */
+const PERISHABLE_DAYS = 10;
 import { menuFilter } from './menu.js';
 
 /** Початкова швидкість споживання r, одиниць `unit` на день. */
@@ -217,7 +220,14 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
       }
       const state = replay(p, events, today, cookOf(usage, p.id));
       const fc = forecast(p, state, settings, today);
-      const req = requests?.get(p.id);
+      let req = requests?.get(p.id);
+      // Довге зберігання (олія, соуси, крупи): Піч рахувала від свого знімка запасу, а тут запас живий —
+      // докупити = потреба плану − що буде вдома в день закупів (після «Уточнити залишок» це вже точно).
+      if (req && req.need !== null && req.need !== undefined && !(p.shelfLifeDays > 0 && p.shelfLifeDays <= PERISHABLE_DAYS) && state.stock !== null) {
+        const atTrip = Math.max(0, state.stock - state.rate * Math.max(0, daysBetween(today, trip)));
+        const qty = req.need - atTrip;
+        req = qty > 1e-9 ? { ...req, qty } : null;
+      }
       if (req) {
         // Під план: те, чого бракує на страви (+ звичне споживання, якщо товар купується й поза рецептами).
         const need = recipeOnly(p) ? req.qty : req.qty + (fc.group === 'now' ? fc.need ?? 0 : 0);

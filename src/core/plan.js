@@ -27,7 +27,7 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
     // тижні, для яких Піч уже порахувала закупи (будь-який статус): лише тоді Список купує під план
     requestWeeks: [...new Set(buyRequests.map((r) => str(r.forWeek)).filter(Boolean))],
     requests: buyRequests.filter((r) => str(r.productId) && str(r.status) === 'open' && num(r.qty) > 0)
-      .map((r) => ({ productId: str(r.productId), qty: num(r.qty), forWeek: str(r.forWeek), createdAt: str(r.createdAt) })),
+      .map((r) => ({ productId: str(r.productId), qty: num(r.qty), need: str(r.need) === '' ? null : num(r.need), forWeek: str(r.forWeek), createdAt: str(r.createdAt) })),
   };
 }
 
@@ -59,7 +59,8 @@ export function weekPlanUse(planUse, today, trip, events = []) {
     const since = r.createdAt.slice(0, 10);
     if (lastBuy.get(r.productId) >= since) continue;
     const cur = requests.get(r.productId);
-    requests.set(r.productId, { qty: (cur?.qty || 0) + r.qty, since });
+    const need = r.need === null || r.need === undefined ? null : (cur ? (cur.need ?? 0) : 0) + r.need;
+    requests.set(r.productId, { qty: (cur?.qty || 0) + r.qty, need, since });
   }
   return { menu: { inRecipes: planUse.inRecipes, inMenu: [...inMenu], dishesWithDay: planned.length }, requests };
 }
