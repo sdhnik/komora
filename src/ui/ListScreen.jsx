@@ -108,6 +108,38 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
   );
 }
 
+/** Шторка «Завершити закупи»: позначені позиції плану — «не було в магазині». Спершу позначено всі. */
+function FinishSheet({ items, onClose, onDone }) {
+  const [off, setOff] = useState({});
+  const picked = items.filter((x) => !off[x.product.id]);
+  return createPortal(
+    <div class="sheet-wrap" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div class="sheet sheet-auto" role="dialog" aria-label="Чого не було в магазині">
+        <div class="sheet-handle" />
+        <div class="sheet-head">
+          <b>Чого не було в магазині?</b>
+          <button class="round soft" aria-label="Закрити" onClick={onClose}><Ico name="close" size={16} width={2.2} /></button>
+        </div>
+        <p class="note" style={{ padding: '0 0 4px' }}>Піч замінить страви з цими продуктами на те, що є вдома. Зніми позначку з того, що ще купиш.</p>
+        <div class="chips">
+          {items.map((x) => {
+            const on = !off[x.product.id];
+            return (
+              <button key={x.product.id} class={on ? 'on' : ''} aria-pressed={on} onClick={() => setOff({ ...off, [x.product.id]: on })}>
+                {x.product.name}
+              </button>
+            );
+          })}
+        </div>
+        <button class="btn-big mid" style={{ marginTop: "12px" }} disabled={!picked.length} onClick={() => onDone(picked.flatMap((x) => x.plan.ids))}>
+          {picked.length ? `Не було: ${picked.length}` : 'Нічого не позначено'}
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function ListScreen({ week, data, pending, sync, account, session, act, open }) {
   const scroller = useKeptScroll('list');
   const [packsFor, setPacksFor] = useState({});
@@ -128,10 +160,15 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
     return n;
   };
   const [showBought, setShowBought] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [showOff, setShowOff] = useState(false);
   const boughtIds = new Set(session.map((x) => x.product.id));
   const list = week.list.filter((x) => !boughtIds.has(x.product.id));
-  const planWeek = week.list.find((x) => x.plan)?.plan.week ?? null;
+  const planWeek = week.planWeek ?? null; // тиждень плану Печі, під який купуємо (null — без плану)
+  // Позиції плану, які ще не куплено: «Завершити закупи» питає, чого не було в магазині.
+  const planLeft = list.filter((x) => x.plan?.ids?.length);
+  const byId = new Map(data.products.map((p) => [p.id, p]));
+  const notFound = (data.planUse?.missing || []).filter((r) => r.forWeek === planWeek && byId.has(r.productId));
   // Товари страв, яких немає в меню тижня (Піч, «Тиждень»): згорнуто, купити можна й звідси.
   const offMenu = (week.offMenu ?? []).filter((x) => !boughtIds.has(x.product.id));
   const total = list.length + session.length;
@@ -206,6 +243,27 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
         <div class="card empty">{session.length ? 'Усе куплено. До наступної неділі!' : week.check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
       )}
 
+      {planLeft.length > 0 && (
+        <button class="btn-soft finish" onClick={() => setFinishing(true)}>Завершити закупи</button>
+      )}
+
+      {notFound.length > 0 && (
+        <>
+          <div class="aisle-title"><span>Не було в магазині · {notFound.length}</span></div>
+          <p class="note" style={{ padding: '0 4px 6px' }}>Піч замінить страви з цими продуктами.</p>
+          {notFound.map((r) => {
+            const p = byId.get(r.productId);
+            return (
+              <div class="mini" key={r.id}>
+                <Tile icon={p.icon} />
+                <div class="mini-text"><b>{p.name}</b><small>не було</small></div>
+                <button class="link-btn" onClick={() => act.requestStatus([r.id], 'open')}>Повернути</button>
+              </div>
+            );
+          })}
+        </>
+      )}
+
       {offMenu.length > 0 && (
         <>
           <button class="collapse" aria-expanded={showOff} onClick={() => setShowOff(!showOff)}>
@@ -241,6 +299,13 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
         </>
       )}
       </div>
+      {finishing && (
+        <FinishSheet
+          items={planLeft}
+          onClose={() => setFinishing(false)}
+          onDone={async (ids) => { setFinishing(false); await act.requestStatus(ids, 'missing'); }}
+        />
+      )}
       {sizing && (
         <SizeSheet
           x={sizing}

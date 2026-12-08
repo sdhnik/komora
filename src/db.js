@@ -3,6 +3,7 @@
 import { openDB } from 'idb';
 import { DEFAULT_SETTINGS } from './core/constants.js';
 import { todayISO } from './core/dates.js';
+import { markRequests } from './core/plan.js';
 
 // Окрема база від нинішньої Комори на Apps Script («komora»): обидві версії живуть на одному сайті.
 const DB_NAME = 'hospoda-komora';
@@ -184,6 +185,21 @@ export async function migrateStorage(key, patchOf) {
   }
   await db.put('meta', true, key);
   return n;
+}
+
+/** Статус запитів плану (buyRequests): у знімок planUse одразу і в чергу на таблицю. */
+export async function setRequestStatus(ids, status) {
+  if (!ids.length) return;
+  const db = await openKomora();
+  const tx = db.transaction(['meta', 'outbox'], 'readwrite');
+  const meta = tx.objectStore('meta');
+  const planUse = await meta.get('planUse');
+  const updatedAt = now();
+  await Promise.all([
+    meta.put(markRequests(planUse, ids, status), 'planUse'),
+    ...ids.map((id) => tx.objectStore('outbox').add({ kind: 'request', data: { id, status, updatedAt } })),
+    tx.done,
+  ]);
 }
 
 /** Черга синхронізації. */

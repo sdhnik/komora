@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta } from '../db.js';
+import { migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta, setRequestStatus } from '../db.js';
 import { syncNow } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
 import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS } from '../core/icons.js';
@@ -195,6 +195,8 @@ export function App() {
       withUndo(`Куплено: ${p.name}`, ev);
     },
     undo: async (ev) => { await undoEvent(ev); reload(); },
+    // «Не було в магазині»: Піч перебудує страви без цих товарів; «Повернути» — назад у Список.
+    requestStatus: async (ids, status) => { await setRequestStatus(ids, status); await reload(); },
     answer: async (p, value) => { await addEvent(p.id, 'checked', value); await reload(); },
     ranOut: async (p) => {
       const ev = await addEvent(p.id, 'ranOut');

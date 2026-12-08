@@ -9,6 +9,8 @@ const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const bool = (v) => ['true', '1', 'так'].includes(str(v).toLowerCase());
 const num = (v) => { const n = Number(str(v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 
+const requestOf = (r) => ({ id: str(r.id), productId: str(r.productId), qty: num(r.qty), need: str(r.need) === '' ? null : num(r.need), forWeek: str(r.forWeek), createdAt: str(r.createdAt) });
+
 /** Рядки таблиці → компактний знімок для meta 'planUse'. */
 export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequests = []) {
   const active = new Set(recipes.filter((r) => str(r.id) && (str(r.active) === '' || bool(r.active))).map((r) => str(r.id)));
@@ -26,8 +28,10 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
     plan: mealPlan.filter((r) => str(r.date) && str(r.recipeId) && str(r.status) !== 'dropped').map((r) => ({ date: str(r.date), recipeId: str(r.recipeId) })),
     // тижні, для яких Піч уже порахувала закупи (будь-який статус): лише тоді Список купує під план
     requestWeeks: [...new Set(buyRequests.map((r) => str(r.forWeek)).filter(Boolean))],
-    requests: buyRequests.filter((r) => str(r.productId) && str(r.status) === 'open' && num(r.qty) > 0)
-      .map((r) => ({ productId: str(r.productId), qty: num(r.qty), need: str(r.need) === '' ? null : num(r.need), forWeek: str(r.forWeek), createdAt: str(r.createdAt) })),
+    requests: buyRequests.filter((r) => str(r.productId) && str(r.status) === 'open' && num(r.qty) > 0).map(requestOf),
+    // «Не було в магазині» (крок 5): Піч перебудує страви без цих товарів
+    missing: buyRequests.filter((r) => str(r.productId) && str(r.status) === 'missing')
+      .map(requestOf),
   };
 }
 
@@ -38,7 +42,7 @@ export const shopWeekOf = (trip) => (isoWeekday(trip) === 1 ? trip : addDays(tri
  * План на закупи: { menu, requests } або null — тоді Список працює як раніше (звичні дні й споживання).
  * Беремо лише тиждень, на який купуємо в найближчий день закупів, і лише якщо для нього підтверджено план
  * і Піч порахувала закупи (buyRequests). План, збережений до Печі 0.10, закупів не має — його пропускаємо.
- * menu — як menuUseOf (inRecipes, inMenu, dishesWithDay); requests — Map productId → { qty, since }.
+ * menu — як menuUseOf (inRecipes, inMenu, dishesWithDay); requests — Map productId → { qty, need, since, ids }.
  * Запит, після якого товар уже купили (подія bought з дати запиту), не рахується.
  */
 export function weekPlanUse(planUse, today, trip, events = []) {
@@ -60,7 +64,7 @@ export function weekPlanUse(planUse, today, trip, events = []) {
     if (lastBuy.get(r.productId) >= since) continue;
     const cur = requests.get(r.productId);
     const need = r.need === null || r.need === undefined ? null : (cur ? (cur.need ?? 0) : 0) + r.need;
-    requests.set(r.productId, { qty: (cur?.qty || 0) + r.qty, need, since });
+    requests.set(r.productId, { qty: (cur?.qty || 0) + r.qty, need, since, ids: [...(cur?.ids || []), r.id || `${r.forWeek}/${r.productId}`] });
   }
   return { menu: { inRecipes: planUse.inRecipes, inMenu: [...inMenu], dishesWithDay: planned.length }, requests };
 }
@@ -82,4 +86,18 @@ export function bestPack(p, need) {
     if (!best || left < best.left - 1e-9 || (Math.abs(left - best.left) < 1e-9 && packs < best.packs)) best = { ...o, packs, left };
   }
   return { size: best.size, packs: best.packs, name: best.name, code: best.code };
+}
+
+/** Позначити запити плану (id рядків buyRequests) у знімку planUse: «missing» — не було в магазині, «open» — повернути. */
+export function markRequests(planUse, ids, status) {
+  if (!planUse) return planUse;
+  const set = new Set(ids);
+  const all = [...(planUse.requests || []).map((r) => ({ ...r, status: 'open' })), ...(planUse.missing || []).map((r) => ({ ...r, status: 'missing' }))];
+  const next = all.map((r) => (set.has(r.id) ? { ...r, status } : r));
+  const strip = ({ status: _, ...r }) => r;
+  return {
+    ...planUse,
+    requests: next.filter((r) => r.status === 'open' && r.qty > 0).map(strip),
+    missing: next.filter((r) => r.status === 'missing').map(strip),
+  };
 }

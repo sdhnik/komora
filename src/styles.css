@@ -544,3 +544,7 @@ button:disabled { cursor: default; }
 .recipe-add small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .params b.nowrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .days.plan { color: var(--accent-ink, #B8401C); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* «Завершити закупи» під Списком (крок 5 генератора) */
+.btn-soft.finish { width: 100%; margin-top: 10px; flex: none; min-height: 52px; }
+.btn-big:disabled { opacity: .45; }

@@ -73,6 +73,8 @@ export async function handOver(h) {
   for (const o of outbox) {
     if (o.kind === 'event') await h.append('events', { ...o.data, by: 'komora' });
     else if (o.kind === 'product') await h.upsert('products', o.data);
+    // «Не було в магазині» / «Повернути»: статус запиту плану Печі (решту рядка пише Піч)
+    else if (o.kind === 'request') await h.patch('buyRequests', { id: o.data.id }, { status: o.data.status, updatedAt: o.data.updatedAt });
   }
   await clearOutbox(outbox.map((o) => o.seq));
   return outbox.length;

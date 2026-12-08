@@ -1,6 +1,6 @@
 // План тижня з Печі: меню й закупи під buyRequests.
 import { describe, it, expect } from 'vitest';
-import { planUseOf, weekPlanUse, shopWeekOf, bestPack } from '../src/core/plan.js';
+import { planUseOf, weekPlanUse, shopWeekOf, bestPack, markRequests } from '../src/core/plan.js';
 import { buildWeek } from '../src/core/model.js';
 import { DEFAULT_SETTINGS } from '../src/core/constants.js';
 
@@ -50,6 +50,23 @@ describe('план тижня в Коморі', () => {
     const unknown = buildWeek(products, events.slice(0, 1), DEFAULT_SETTINGS, '2026-12-08', null, w.menu, w.requests);
     expect(unknown.list.find((x) => x.product.id === 'oil')).toMatchObject({ packs: 1 });
   });
+  it('«не було в магазині»: запит іде з Списку в missing, «Повернути» — назад', () => {
+    const use = planUseOf(recipes, ingredients, mealPlan, buyRequests);
+    const plan = weekPlanUse(use, '2026-12-10', '2026-12-13', []);
+    expect(plan.requests.get('feta').ids).toEqual(['2026-12-14/feta']);
+    const gone = markRequests(use, ['2026-12-14/feta'], 'missing');
+    expect(gone.requests).toEqual([]);
+    expect(gone.missing).toEqual([{ id: '2026-12-14/feta', productId: 'feta', forWeek: '2026-12-14', qty: 300, need: null, createdAt: '2026-12-12T10:00:00Z' }]);
+    expect(weekPlanUse(gone, '2026-12-10', '2026-12-13', []).requests.size).toBe(0);
+    const back = markRequests(gone, ['2026-12-14/feta'], 'open');
+    expect(back.requests.map((r) => r.productId)).toEqual(['feta']);
+    expect(back.missing).toEqual([]);
+    // рядок, що вже прийшов із таблиці як missing
+    const fromSheet = planUseOf(recipes, ingredients, mealPlan, [{ ...buyRequests[0], status: 'missing' }]);
+    expect(fromSheet.missing.map((r) => [r.id, r.qty])).toEqual([['2026-12-14/feta', 300]]);
+    expect(markRequests(fromSheet, ['2026-12-14/feta'], 'open').requests.length).toBe(1);
+  });
+
   it('марка з упаковкою під потребу', () => {
     const p = { packSize: 200, codeLabels: JSON.stringify({ 111: { name: 'Велика', packSize: 400 } }), barcode: '111,222', codeNow: '222' };
     expect(bestPack(p, 300)).toMatchObject({ size: 400, packs: 1, name: 'Велика' });

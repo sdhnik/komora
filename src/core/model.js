@@ -232,7 +232,7 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
         // Під план: те, чого бракує на страви (+ звичне споживання, якщо товар купується й поза рецептами).
         const need = recipeOnly(p) ? req.qty : req.qty + (fc.group === 'now' ? fc.need ?? 0 : 0);
         const pack = p.packType === 'weight' ? { size: Math.ceil(need), packs: 1, name: null, code: null } : bestPack(p, need);
-        return { product: p, state, ...fc, group: 'now', need, packs: pack.packs, plan: { qty: req.qty, pack, week: shopWeekOf(trip) }, offMenu: false };
+        return { product: p, state, ...fc, group: 'now', need, packs: pack.packs, plan: { qty: req.qty, pack, week: shopWeekOf(trip), ids: req.ids || [] }, offMenu: false };
       }
       // Товар лише для страв, на які вистачає запасу: під план купувати не треба.
       if (recipeOnly(p) && !off(p)) return { product: p, state, ...fc, covered: true, offMenu: false };
@@ -255,5 +255,5 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
   };
   const known = items.filter((x) => x.state.status === 'known' || x.eat).length;
 
-  return { today, trip, H, items, list, offMenu, check, groups, known, total: items.length };
+  return { today, trip, H, planWeek: requests ? shopWeekOf(trip) : null, items, list, offMenu, check, groups, known, total: items.length };
 }
