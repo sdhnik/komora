@@ -73,8 +73,10 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
           <div>
             <div class="item-name"><b>{p.name}</b></div>
             <div class="days-row">
-              {x.state.status === 'learning' && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
-              {x.eat ? <span class="days">купую {buyDaysLabel(buyDaysOf(p))}</span> : <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>}
+              {x.state.status === 'learning' && !x.plan && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
+              {x.eat ? <span class="days">купую {buyDaysLabel(buyDaysOf(p))}</span>
+                : x.plan ? <span class="days plan">{x.plan.pack.name && x.plan.pack.size !== p.packSize ? `бери «${x.plan.pack.name}»` : 'для страв тижня'}</span>
+                  : <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>}
             </div>
           </div>
           {sizeEditable(p) ? (
@@ -112,6 +114,10 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
   const packsOf = (x) => {
     const id = x.product.id;
     if (packsFor[id]) return packsFor[id];
+    if (x.plan) { // під план: рівно скільки бракує на страви, цілими упаковками вибраного розміру
+      const size = sizeFor[id] ?? x.plan.pack.size;
+      return x.product.packType === 'weight' ? 1 : Math.max(1, Math.ceil(x.need / size - 1e-9));
+    }
     const size = sizeFor[id];
     if (!size || size === x.product.packSize || x.need === null) return x.packs;
     let n = Math.max(1, Math.ceil(x.need / size - 1e-9));
@@ -175,7 +181,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
               key={x.product.id}
               x={x}
               packs={packsOf(x)}
-              size={sizeFor[x.product.id] ?? x.product.packSize}
+              size={sizeFor[x.product.id] ?? x.plan?.pack.size ?? x.product.packSize}
               setPacks={(n) => setPacksFor({ ...packsFor, [x.product.id]: n })}
               onSize={() => setSizing(x)}
               onBuy={act.buy}
@@ -206,7 +212,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
               key={x.product.id}
               x={x}
               packs={packsOf(x)}
-              size={sizeFor[x.product.id] ?? x.product.packSize}
+              size={sizeFor[x.product.id] ?? x.plan?.pack.size ?? x.product.packSize}
               setPacks={(n) => setPacksFor({ ...packsFor, [x.product.id]: n })}
               onSize={() => setSizing(x)}
               onBuy={act.buy}
@@ -234,7 +240,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       {sizing && (
         <SizeSheet
           x={sizing}
-          size={sizeFor[sizing.product.id] ?? sizing.product.packSize}
+          size={sizeFor[sizing.product.id] ?? sizing.plan?.pack.size ?? sizing.product.packSize}
           onClose={() => setSizing(null)}
           onPick={(size) => {
             const { [sizing.product.id]: _, ...rest } = packsFor;

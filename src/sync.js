@@ -6,6 +6,7 @@ import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents }
 import { parseCooklog } from './core/cooklog.js';
 import { recipeUseOf, normCode } from './core/nutrition.js';
 import { menuUseOf, unlinkedOf } from './core/menu.js';
+import { planUseOf } from './core/plan.js';
 import { AuthNeeded } from 'hospoda-core';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
@@ -91,7 +92,7 @@ export async function syncNow(h) {
   await h.sync();
 
   // 2. Забрати все з таблиці (злиття за id, тож повтор нічого не дублює).
-  const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes']);
+  const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes', 'mealPlan', 'buyRequests']);
   const events = (res.events || []).filter((r) => r.id).map(parseEvent);
   const products = (res.products || []).filter((r) => r.id).map(parseProduct);
   const merged = await mergeRemote(events, products);
@@ -100,6 +101,8 @@ export async function syncNow(h) {
   if (res.ingredients) await setMeta('recipeUse', recipeUseOf(res.ingredients));
   // Меню тижня: товари страв, що стоять на днях «Тижня» в Печі.
   if (res.ingredients && res.recipes) await setMeta('menuUse', menuUseOf(res.recipes, res.ingredients));
+  // План тижня з генератора Печі: страви по днях і що докупити під них.
+  if (res.ingredients && res.recipes) await setMeta('planUse', planUseOf(res.recipes, res.ingredients, res.mealPlan || [], res.buyRequests || []));
   // Продукти страв без пари в Коморі: «Нові товари» пропонують додати їх одним списком.
   if (res.ingredients) await setMeta('recipeUnlinked', unlinkedOf(res.ingredients));
 

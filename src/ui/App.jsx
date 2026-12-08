@@ -6,7 +6,8 @@ import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS } f
 import { legacyMatch } from '../core/icons-legacy.js';
 import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
 import { cookUsage } from '../core/cooklog.js';
-import { todayISO, addDays } from '../core/dates.js';
+import { todayISO, addDays, nextShoppingDay } from '../core/dates.js';
+import { weekPlanUse } from '../core/plan.js';
 import { TabBar, Toast } from './components.jsx';
 import { ListScreen } from './ListScreen.jsx';
 import { CheckScreen } from './CheckScreen.jsx';
@@ -134,7 +135,9 @@ export function App() {
   }, [pending, account.sheetId, account.signedIn]);
 
   const usage = useMemo(() => data && cookUsage(data.cooklog, data.products), [data]);
-  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage, data.menuUse), [data, today, usage]);
+  // План тижня з Печі: якщо підтверджено, меню й кількості беруться з нього.
+  const planNow = useMemo(() => data && weekPlanUse(data.planUse, today, nextShoppingDay(today, data.settings.shoppingDay), data.events), [data, today]);
+  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage, planNow?.menu ?? data.menuUse, planNow?.requests ?? null), [data, today, usage, planNow]);
 
   // Що куплено в цей похід: з суботи перед днем покупок, а посеред тижня — за сьогодні.
   const session = useMemo(() => {

@@ -4,6 +4,7 @@
 
 import { CHECK_DAYS, LEARN, OVERDUE_DAYS, COOK } from './constants.js';
 import { daysBetween, nextShoppingDay, addDays, isoWeekday } from './dates.js';
+import { bestPack } from './plan.js';
 import { menuFilter } from './menu.js';
 
 /** Початкова швидкість споживання r, одиниць `unit` на день. */
@@ -202,9 +203,11 @@ const STORAGE_ORDER = { cupboard: 0, fridge: 1, freezer: 2 };
  * menu — меню тижня з Печі (menuUseOf): товари страв без дня не йдуть у список і перевірку,
  * а лежать окремо в offMenu.
  */
-export function buildWeek(products, events, settings, today, usage = null, menu = null) {
+export function buildWeek(products, events, settings, today, usage = null, menu = null, requests = null) {
   const { trip, H } = horizon(today, settings);
   const off = menuFilter(menu);
+  // План тижня з Печі (requests ≠ null): товари лише для страв купуються рівно під план (buyRequests).
+  const recipeOnly = (p) => !!requests && (menu?.inRecipes || []).includes(p.id) && !p.outsideRecipes;
   const items = products
     .filter((p) => !p.archived)
     .map((p) => {
@@ -213,11 +216,21 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
         return { product: p, state, eat: true, due: eatNowDue(p, state.history, today), days: null, group: 'eat', packs: 1, need: null, checkReason: null, offMenu: false };
       }
       const state = replay(p, events, today, cookOf(usage, p.id));
-      return { product: p, state, ...forecast(p, state, settings, today), offMenu: off(p) };
+      const fc = forecast(p, state, settings, today);
+      const req = requests?.get(p.id);
+      if (req) {
+        // Під план: те, чого бракує на страви (+ звичне споживання, якщо товар купується й поза рецептами).
+        const need = recipeOnly(p) ? req.qty : req.qty + (fc.group === 'now' ? fc.need ?? 0 : 0);
+        const pack = p.packType === 'weight' ? { size: Math.ceil(need), packs: 1, name: null, code: null } : bestPack(p, need);
+        return { product: p, state, ...fc, group: 'now', need, packs: pack.packs, plan: { qty: req.qty, pack }, offMenu: false };
+      }
+      // Товар лише для страв, на які вистачає запасу: під план купувати не треба.
+      if (recipeOnly(p) && !off(p)) return { product: p, state, ...fc, covered: true, offMenu: false };
+      return { product: p, state, ...fc, offMenu: off(p) };
     });
 
   const byDays = (a, b) => (a.days ?? -1) - (b.days ?? -1);
-  const list = items.filter((x) => x.group === 'now' && !x.offMenu).sort(byDays)
+  const list = items.filter((x) => x.group === 'now' && !x.offMenu && !x.covered).sort(byDays)
     .concat(items.filter((x) => x.eat && x.due));
   const offMenu = items.filter((x) => x.group === 'now' && x.offMenu).sort(byDays);
   const check = items
