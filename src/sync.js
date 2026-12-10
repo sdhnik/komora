@@ -2,7 +2,7 @@
 // Телефон — робоча копія. Спершу локальна черга змін переходить у чергу ядра й відправляється,
 // потім забираємо з таблиці товари, події й журнал готування Печі.
 
-import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents } from './db.js';
+import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents, loadProducts, resendFields } from './db.js';
 import { parseCooklog } from './core/cooklog.js';
 import { recipeUseOf, normCode } from './core/nutrition.js';
 import { menuUseOf, unlinkedOf } from './core/menu.js';
@@ -10,6 +10,7 @@ import { planUseOf } from './core/plan.js';
 import { AuthNeeded } from 'hospoda-core';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
+const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k] ?? '']));
 const BOOL = (v) => v === true || String(v).toLowerCase() === 'true';
 
 /** Рядок таблиці (усе текстом) → товар. */
@@ -67,12 +68,31 @@ export function parseEvent(r) {
   };
 }
 
+const REPAIR_KEY = 'repair-labels-1';
+const LABEL_FIELDS = ['kcal100', 'protein100', 'carbs100', 'fat100', 'nutritionSource', 'gramsPerPiece', 'codeLabels', 'codeNow'];
+const empty = (v) => v === undefined || v === null || v === '';
+
+/** Товари, де тут етикетка є, а в таблиці її немає: їхні поля етикетки знову в чергу. Повертає кількість. */
+export async function repairLabels(remote) {
+  const byId = new Map(remote.map((p) => [p.id, p]));
+  let n = 0;
+  for (const p of await loadProducts()) {
+    const r = byId.get(p.id);
+    if (!r || p.deleted || empty(p.kcal100) || !empty(r.kcal100)) continue;
+    const keys = LABEL_FIELDS.filter((k) => !empty(p[k]) && empty(r[k]));
+    if (await resendFields(p.id, keys)) n++;
+  }
+  return n;
+}
+
 /** Локальна черга → черга ядра. Повторна передача безпечна: події не дублюються, товар перезаписується. */
 export async function handOver(h) {
   const outbox = await readOutbox();
   for (const o of outbox) {
     if (o.kind === 'event') await h.append('events', { ...o.data, by: 'komora' });
-    else if (o.kind === 'product') await h.upsert('products', o.data);
+    // Правка наявного товару — лише змінені поля (changed), щоб не стерти записане з іншого пристрою.
+    // Новий товар і старі записи черги без changed — повністю.
+    else if (o.kind === 'product') await h.upsert('products', o.changed ? pick(o.data, ['id', 'updatedAt', ...o.changed]) : o.data);
     // «Не було в магазині» / «Повернути»: лише статус запиту плану Печі. Решту рядка й updatedAt пише Піч,
     // а статус наявного рядка — тільки Комора: так позначка й перерахунок закупів у Печі не перезаписують одне одного.
     else if (o.kind === 'request') await h.patch('buyRequests', { id: o.data.id }, { status: o.data.status });
@@ -97,7 +117,18 @@ export async function syncNow(h) {
   // 2. Забрати все з таблиці (злиття за id, тож повтор нічого не дублює).
   const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes', 'mealPlan', 'buyRequests', 'freezer']);
   const events = (res.events || []).filter((r) => r.id).map(parseEvent);
-  const products = (res.products || []).filter((r) => r.id).map(parseProduct);
+  let products = (res.products || []).filter((r) => r.id).map(parseProduct);
+  // Разово: етикетки, які є лише тут, а в таблиці порожні (їх стерла стара копія з іншого пристрою), —
+  // відправити ще раз, щоб вони не зникли й тут і дійшли до інших пристроїв.
+  if (!(await getMeta(REPAIR_KEY))) {
+    const resent = await repairLabels(products);
+    await setMeta(REPAIR_KEY, true);
+    if (resent) {
+      await handOver(h);
+      await h.sync();
+      products = ((await h.read(['products'])).products || []).filter((r) => r.id).map(parseProduct);
+    }
+  }
   const merged = await mergeRemote(events, products);
 
   // Скільки рецептів Печі використовують товар: «Етикетки» спершу показують ці товари.

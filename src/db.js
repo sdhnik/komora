@@ -38,6 +38,12 @@ const now = () => new Date().toISOString();
 let lastSeq = 0;
 const nextSeq = () => { let n = Date.now() * 1000; if (n <= lastSeq) n = lastSeq + 1; lastSeq = n; return n; };
 
+/** Усі товари бази, разом із видаленими. */
+export async function loadProducts() {
+  const db = await openKomora();
+  return db.getAll('products');
+}
+
 export async function loadAll() {
   const db = await openKomora();
   const [products, events, settings, cooklog, recipeUse, menuUse, recipeUnlinked, planUse, recipeNames, freezer] = await Promise.all([
@@ -103,13 +109,40 @@ export async function saveProduct(fields, { addedDate } = {}) {
   const isNew = !fields.id;
   const product = { archived: false, ...fields, id: fields.id || uid(), updatedAt: now() };
   const tx = db.transaction(['products', 'outbox'], 'readwrite');
+  const prev = isNew ? null : await tx.objectStore('products').get(product.id);
+  // У таблицю йдуть лише змінені поля: стара копія товару на цьому пристрої не стирає того,
+  // що інший пристрій уже записав (калорії з телефона, коли комп'ютер міняє іконку).
+  const changed = prev ? changedFields(prev, product) : null;
   await Promise.all([
     tx.objectStore('products').put(product),
-    tx.objectStore('outbox').add({ kind: 'product', data: product }),
+    tx.objectStore('outbox').add({ kind: 'product', data: product, ...(changed ? { changed } : {}) }),
     tx.done,
   ]);
   if (isNew) await addEvent(product.id, 'added', null, addedDate);
   return product;
+}
+
+const same = (a, b) => (a === null || a === undefined ? '' : String(a)) === (b === null || b === undefined ? '' : String(b));
+
+/** Поля, якими товар відрізняється від попередньої версії (без updatedAt). */
+export function changedFields(prev, next) {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  return [...keys].filter((k) => k !== 'id' && k !== 'updatedAt' && !same(prev[k], next[k]));
+}
+
+/** Відправити наявні поля товару ще раз (лише ці поля, з новим часом зміни). */
+export async function resendFields(id, keys) {
+  const db = await openKomora();
+  const tx = db.transaction(['products', 'outbox'], 'readwrite');
+  const p = await tx.objectStore('products').get(id);
+  if (!p || !keys.length) { await tx.done; return false; }
+  const product = { ...p, updatedAt: now() };
+  await Promise.all([
+    tx.objectStore('products').put(product),
+    tx.objectStore('outbox').add({ kind: 'product', data: product, changed: keys }),
+    tx.done,
+  ]);
+  return true;
 }
 
 /** Видалення назавжди: позначка deleted, щоб видалення дійшло і до таблиці. */
@@ -220,7 +253,9 @@ export async function clearOutbox(seqs) {
 /** Зливає дані з таблиці: нові події додаються, товар оновлюється, якщо віддалений новіший. */
 export async function mergeRemote(events, products) {
   const db = await openKomora();
-  const tx = db.transaction(['events', 'products'], 'readwrite');
+  const tx = db.transaction(['events', 'products', 'outbox'], 'readwrite');
+  // Товари, чиї зміни ще чекають відправки, не чіпаємо: їх відправить наступна синхронізація.
+  const pending = new Set((await tx.objectStore('outbox').getAll()).filter((o) => o.kind === 'product').map((o) => String(o.data.id)));
   let addedEvents = 0;
   let changedProducts = 0;
   for (const e of events) {
@@ -231,8 +266,13 @@ export async function mergeRemote(events, products) {
   }
   for (const p of products) {
     const local = await tx.objectStore('products').get(p.id);
-    if (!local || String(p.updatedAt) > String(local.updatedAt)) {
+    // Черга вже відправлена, тож таблиця — правда: беремо товар, якщо в ній він інший,
+    // навіть коли час зміни тут новіший (раніше такий товар лишався зі старими полями).
+    if (!local) {
       await tx.objectStore('products').put(p);
+      changedProducts++;
+    } else if (!pending.has(p.id) && Object.keys(p).some((k) => !same(p[k], local[k]))) {
+      await tx.objectStore('products').put({ ...local, ...p });
       changedProducts++;
     }
   }
