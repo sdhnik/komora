@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHospoda, setToken } from 'hospoda-core';
+import { KOMORA_TABS } from '../src/hospoda.js';
 import { loadAll, saveProduct, addEvent, pendingCount, _reset, deleteProduct } from '../src/db.js';
 import { syncNow } from '../src/sync.js';
 import { migrate, fetchLegacy } from '../src/migrate.js';
@@ -16,7 +17,7 @@ beforeEach(async () => {
   indexedDB.deleteDatabase('hospoda-komora');
   g = fakeGoogle();
   await setToken('t1');
-  h = createHospoda({ app: 'komora', fetchFn: g.fetch });
+  h = createHospoda({ app: 'komora', fetchFn: g.fetch, tabs: KOMORA_TABS });
   await h.init();
   await h.signIn();
   sheet = (await h.connect()).id;

@@ -10,7 +10,7 @@ import { foreignLine } from '../core/translate.js';
 import { AISLES, aisleOf, aisleName, autoAisle } from '../core/aisles.js';
 import { amount, daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay, WEEKDAY_SHORT, buyDaysLabel } from './format.js';
 
-const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414', cooked: '#3FA374', spoiled: '#B5483A' };
+const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414', cooked: '#3FA374', spoiled: '#B5483A', frozen: '#4A90C2' };
 const GROUP_COLOR = { now: '#FF6A3D', next: '#EDA82F', stock: '#3FA374', unknown: '#C9CDC8' };
 
 const roundUnits = (v, unit) => (['g', 'ml'].includes(unit) ? Math.round(v) : Math.round(v * 10) / 10);
@@ -23,6 +23,7 @@ function describe(e, p, today, names = {}) {
   if (e.type === 'checked') return { date, title: 'Перевірка', note: CHECK_LABEL[e.value] ?? '' };
   // Приготовано в Печі й зіпсоване за терміном — не події журналу, а висновок із нього (див. replay).
   if (e.type === 'cooked') return { date, title: `Приготовано: −${amount(roundUnits(e.value, p.unit), p.unit)}`, note: names[e.recipeId] || '' };
+  if (e.type === 'frozen') return { date, title: `У морозилку: ${amount(roundUnits(e.value, p.unit), p.unit)}`, note: 'заморожено в Печі' };
   if (e.type === 'spoiled') return { date, title: `Мабуть, зіпсувалось: ${amount(roundUnits(e.value, p.unit), p.unit)}`, note: p.shelfLifeDays ? `термін ${p.shelfLifeDays} дн. від покупки` : '' };
   return { date, title: e.type, note: '' };
 }
@@ -132,6 +133,7 @@ export function ProductScreen({ item, data, today, act, back, open }) {
         <div><span>Зберігання</span><b class="nowrap">{STORAGE_LABEL[p.storage] ?? '—'}{p.shelfLifeDays ? ` · ${p.shelfLifeDays} дн.` : ''}</b></div>
         {p.openDays ? <div><span>Відкрите</span><b class="nowrap">{p.openDays} дн.</b></div> : null}
         {p.freezable && <div><span>Залишок</span><b class="nowrap">можна заморозити</b></div>}
+        {st.frozen?.length > 0 && <div><span>У морозилці</span><b class="nowrap">{amount(roundUnits(st.frozen.reduce((a, l) => a + l.u, 0), p.unit), p.unit)} · з {shortDay(st.frozen.map((l) => l.since).sort()[0])}</b></div>}
         {!eat && <div>
           <span>Навчання</span>
           <b>

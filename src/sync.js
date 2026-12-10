@@ -94,7 +94,7 @@ export async function syncNow(h) {
   await h.sync();
 
   // 2. Забрати все з таблиці (злиття за id, тож повтор нічого не дублює).
-  const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes', 'mealPlan', 'buyRequests']);
+  const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes', 'mealPlan', 'buyRequests', 'freezer']);
   const events = (res.events || []).filter((r) => r.id).map(parseEvent);
   const products = (res.products || []).filter((r) => r.id).map(parseProduct);
   const merged = await mergeRemote(events, products);
@@ -105,6 +105,9 @@ export async function syncNow(h) {
   if (res.ingredients && res.recipes) await setMeta('menuUse', menuUseOf(res.recipes, res.ingredients));
   // План тижня з генератора Печі: страви по днях і що докупити під них.
   if (res.ingredients && res.recipes) await setMeta('planUse', planUseOf(res.recipes, res.ingredients, res.mealPlan || [], res.buyRequests || []));
+  // Морозилка (пише Піч): що з залишків заморожено — не псується, і Піч ставить його в план першим.
+  if (res.freezer) await setMeta('freezer', res.freezer.filter((r) => r.id && r.productId && String(r.status || 'frozen') === 'frozen')
+    .map((r) => ({ id: String(r.id), productId: String(r.productId), grams: Number(String(r.grams).replace(',', '.')) || 0, date: String(r.date || '').slice(0, 10) })));
   // Назви страв: історія товару показує «Приготовано: −150 г, Омлет».
   if (res.recipes) await setMeta('recipeNames', Object.fromEntries(res.recipes.filter((r) => r.id).map((r) => [String(r.id), String(r.name || '')])));
   // Продукти страв без пари в Коморі: «Нові товари» пропонують додати їх одним списком.

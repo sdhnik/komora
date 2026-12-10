@@ -1,6 +1,9 @@
 // Ядро Господи: вхід через Google і таблиця «Господа» (спільна з Піччю й Безміном).
-import { createHospoda } from 'hospoda-core';
+import { createHospoda, TABS } from 'hospoda-core';
 
 export { AuthNeeded } from 'hospoda-core';
 
-export const hospoda = createHospoda({ app: 'komora' });
+// Вкладка freezer (ядро 1.12): поки застосунок на ядрі 1.11, додаємо її самі.
+const FREEZER = ['id', 'productId', 'grams', 'date', 'status', 'createdAt', 'updatedAt'];
+export const KOMORA_TABS = TABS.freezer ? TABS : { ...TABS, freezer: FREEZER };
+export const hospoda = createHospoda({ app: 'komora', tabs: KOMORA_TABS });

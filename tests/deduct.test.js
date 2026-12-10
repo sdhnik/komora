@@ -82,3 +82,37 @@ describe('buildWeek', () => {
     expect(w.items[0].state.stock).toBeCloseTo(400);
   });
 });
+
+describe('морозилка', () => {
+  const mince = { id: 'mince', name: 'Фарш', packType: 'pack', packSize: 500, unit: 'g', daysPerPack: 7, storage: 'fridge', shelfLifeDays: 2, freezable: true };
+  const ev = [{ id: 'm1', productId: 'mince', date: '2026-12-13', type: 'bought', value: '1' }];
+  it('заморожене не псується, а розморожене живе 2 дні', () => {
+    const cook = cookOf([
+      { date: '2026-12-14', amount: 300, recipeId: 'kofta' },
+      { date: '2026-12-15', amount: 200, freeze: true },
+    ]);
+    const st = replay(mince, ev, '2026-12-30', cook, 'recipe');
+    expect(st.stock).toBeCloseTo(200);
+    expect(st.frozen).toEqual([{ u: 200, since: '2026-12-15' }]);
+    expect(st.history.some((e) => e.type === 'spoiled')).toBe(false);
+    expect(st.history.some((e) => e.type === 'frozen')).toBe(true);
+    // приготували з морозилки 150 г 30-го: решта 50 г живе 30-го й 31-го, 1-го — зіпсувалось
+    const cook2 = cookOf([...cook.items, { date: '2026-12-30', amount: 150, recipeId: 'kofta' }]);
+    expect(replay(mince, ev, '2026-12-31', cook2, 'recipe').stock).toBeCloseTo(50);
+    expect(replay(mince, ev, '2027-01-01', cook2, 'recipe').stock).toBe(0);
+  });
+  it('без заморожування залишок фаршу псується', () => {
+    const cook = cookOf([{ date: '2026-12-14', amount: 300, recipeId: 'kofta' }]);
+    expect(replay(mince, ev, '2026-12-16', cook, 'recipe').stock).toBe(0);
+  });
+  it('свіже береться раніше за заморожене', () => {
+    const ev2 = ev.concat([{ id: 'm2', productId: 'mince', date: '2026-12-20', type: 'bought', value: '1' }]);
+    const cook = cookOf([
+      { date: '2026-12-15', amount: 500, freeze: true },
+      { date: '2026-12-21', amount: 300, recipeId: 'kofta' },
+    ]);
+    const st = replay(mince, ev2, '2026-12-21', cook, 'recipe');
+    expect(st.frozen[0].u).toBeCloseTo(500);
+    expect(st.stock).toBeCloseTo(700);
+  });
+});

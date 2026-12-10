@@ -27,7 +27,7 @@ const perGram = (p) => (p.unit === 'pcs' ? (p.gramsPerPiece > 0 ? 1 / p.gramsPer
  * Скільки товару йде на готування: { start, byProduct: Map<productId, [{ date, amount }]> }.
  * start — дата першого запису журналу (з неї рахується вікно спостереження).
  */
-export function cookUsage(log = [], products = []) {
+export function cookUsage(log = [], products = [], freezer = []) {
   const unit = new Map(products.map((p) => [p.id, perGram(p)]));
   const byProduct = new Map();
   let start = null;
@@ -39,6 +39,14 @@ export function cookUsage(log = [], products = []) {
       if (!byProduct.has(u.productId)) byProduct.set(u.productId, []);
       byProduct.get(u.productId).push({ date: e.date, amount: u.grams * k, recipeId: e.recipeId });
     }
+  }
+  // Заморожене в Печі (вкладка freezer): у replay переходить зі свіжого залишку в морозилку.
+  for (const f of freezer) {
+    const k = unit.get(f.productId);
+    if (!k || !(f.grams > 0) || !f.date) continue;
+    if (!byProduct.has(f.productId)) byProduct.set(f.productId, []);
+    byProduct.get(f.productId).push({ date: f.date, amount: f.grams * k, freeze: true });
+    if (!start) start = f.date;
   }
   return { start, byProduct };
 }
