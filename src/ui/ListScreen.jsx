@@ -5,6 +5,7 @@ import { Head, Ico, SyncButton, Tile, Stepper, useKeptScroll } from './component
 import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, plural, sizeEditable, buyDaysLabel, dayNum, numDate } from './format.js';
 import { buyDaysOf } from '../core/model.js';
+import { shopWeekOf } from '../core/plan.js';
 import { addDays } from '../core/dates.js';
 import { SizeSheet } from './SizeSheet.jsx';
 import { groupByAisle } from '../core/aisles.js';
@@ -163,14 +164,17 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
   const [finishing, setFinishing] = useState(false);
   const [showOff, setShowOff] = useState(false);
   const boughtIds = new Set(session.map((x) => x.product.id));
-  const list = week.list.filter((x) => !boughtIds.has(x.product.id));
   const planWeek = week.planWeek ?? null; // тиждень плану Печі, під який купуємо (null — без плану)
+  // Комора бачить рецепти Печі, а меню на тиждень закупів ще не складено: Список порожній (10 грудня),
+  // лишаються тільки «купую й одразу з'їдаю» на сьогодні. Без Печі (приклади) — як раніше.
+  const waitWeek = !planWeek && data.planUse ? shopWeekOf(week.trip) : null;
+  const list = week.list.filter((x) => !boughtIds.has(x.product.id) && (!waitWeek || x.eat));
   // Позиції плану, які ще не куплено: «Завершити закупи» питає, чого не було в магазині.
   const planLeft = list.filter((x) => x.plan?.ids?.length);
   const byId = new Map(data.products.map((p) => [p.id, p]));
   const notFound = (data.planUse?.missing || []).filter((r) => r.forWeek === planWeek && byId.has(r.productId));
   // Товари страв, яких немає в меню тижня (Піч, «Тиждень»): згорнуто, купити можна й звідси.
-  const offMenu = (week.offMenu ?? []).filter((x) => !boughtIds.has(x.product.id));
+  const offMenu = waitWeek ? [] : (week.offMenu ?? []).filter((x) => !boughtIds.has(x.product.id));
   const total = list.length + session.length;
   const empty = data.products.length === 0;
   // Картки, що з'явились після першого показу (наприклад, після «Скасувати»), в'їжджають назад.
@@ -208,7 +212,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
 
       {!empty && (
         <div class="section-title">
-          <h2>{planWeek ? `Купити на ${weekRange(planWeek)}` : 'Купити цього тижня'}</h2>
+          <h2>{planWeek || waitWeek ? `Купити на ${weekRange(planWeek || waitWeek)}` : 'Купити цього тижня'}</h2>
           <span>закупи: {numDate(week.trip)}</span>
         </div>
       )}
@@ -239,7 +243,13 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
           <div style={{ marginTop: '14px' }}><button class="btn" onClick={() => open('add')}>Додати товари</button></div>
         </div>
       )}
-      {!empty && list.length === 0 && (
+      {!empty && waitWeek && (
+        <div class="card empty">
+          <b>Меню на {weekRange(waitWeek)} ще не складено</b>
+          <div style={{ marginTop: '8px' }}>Список з’явиться, коли Піч складе меню на цей тиждень: сама в суботу о 9:00 або на планшеті.</div>
+        </div>
+      )}
+      {!empty && !waitWeek && list.length === 0 && (
         <div class="card empty">{session.length ? 'Усе куплено. До наступної неділі!' : week.check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
       )}
 
