@@ -6,7 +6,7 @@ import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, plural, sizeEditable, buyDaysLabel, dayNum, numDate } from './format.js';
 import { buyDaysOf } from '../core/model.js';
 import { shopWeekOf } from '../core/plan.js';
-import { addDays } from '../core/dates.js';
+import { addDays, isoWeekday } from '../core/dates.js';
 import { SizeSheet } from './SizeSheet.jsx';
 import { groupByAisle } from '../core/aisles.js';
 
@@ -164,6 +164,8 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
   const [finishing, setFinishing] = useState(false);
   const [showOff, setShowOff] = useState(false);
   const boughtIds = new Set(session.map((x) => x.product.id));
+  // «Перевір у шафі» — лише в суботу й неділю, перед закупами (10 грудня): посеред тижня з нього толку немає.
+  const check = [6, 7].includes(isoWeekday(week.today)) ? week.check : [];
   const planWeek = week.planWeek ?? null; // тиждень плану Печі, під який купуємо (null — без плану)
   // Комора бачить рецепти Печі, а меню на тиждень закупів ще не складено: Список порожній (10 грудня),
   // лишаються тільки «купую й одразу з'їдаю» на сьогодні. Без Печі (приклади) — як раніше.
@@ -192,12 +194,12 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
         right={<button class="round dark" aria-label="Сканувати в магазині" onClick={() => open('scan', { mode: 'shop' })}><Ico name="scan" color="#fff" /></button>}
       />
 
-      {week.check.length > 0 && (
+      {check.length > 0 && (
         <div class="card banner">
           <div class="banner-ico"><Ico name="cabinet" color="#FF6A3D" width={2} /></div>
           <div class="banner-text">
             <b>Перевір у шафі</b>
-            <small>{week.check.length} {plural(week.check.length, ['товар', 'товари', 'товарів'])}, відповідь одним дотиком</small>
+            <small>{check.length} {plural(check.length, ['товар', 'товари', 'товарів'])}, відповідь одним дотиком</small>
           </div>
           <button class="btn" onClick={() => open('check')}>Почати</button>
         </div>
@@ -250,7 +252,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
         </div>
       )}
       {!empty && !waitWeek && list.length === 0 && (
-        <div class="card empty">{session.length ? 'Усе куплено. До наступної неділі!' : week.check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
+        <div class="card empty">{session.length ? 'Усе куплено. До наступної неділі!' : check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
       )}
 
       {planLeft.length > 0 && (
