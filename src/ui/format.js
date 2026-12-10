@@ -23,6 +23,9 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 export function amount(n, unit) {
+  // менше кілограма чи літра — грамами: план просить «на вагу 350 г», а не «0,35 кг»
+  if (unit === 'kg' && n > 0 && n < 1) return `${num(Math.round(n * 1000))} г`;
+  if (unit === 'l' && n > 0 && n < 1) return `${num(Math.round(n * 1000))} мл`;
   if (unit === 'g' && n >= 1000) return `${num(n / 1000)} кг`;
   if (unit === 'ml' && n >= 1000) return `${num(n / 1000)} л`;
   return `${num(n)} ${UNIT[unit] ?? unit}`;
