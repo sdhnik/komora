@@ -105,6 +105,8 @@ export async function syncNow(h) {
   if (res.ingredients && res.recipes) await setMeta('menuUse', menuUseOf(res.recipes, res.ingredients));
   // План тижня з генератора Печі: страви по днях і що докупити під них.
   if (res.ingredients && res.recipes) await setMeta('planUse', planUseOf(res.recipes, res.ingredients, res.mealPlan || [], res.buyRequests || []));
+  // Назви страв: історія товару показує «Приготовано: −150 г, Омлет».
+  if (res.recipes) await setMeta('recipeNames', Object.fromEntries(res.recipes.filter((r) => r.id).map((r) => [String(r.id), String(r.name || '')])));
   // Продукти страв без пари в Коморі: «Нові товари» пропонують додати їх одним списком.
   if (res.ingredients) await setMeta('recipeUnlinked', unlinkedOf(res.ingredients));
 

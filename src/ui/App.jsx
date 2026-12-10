@@ -5,7 +5,7 @@ import { hospoda, AuthNeeded } from '../hospoda.js';
 import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS } from '../core/icons.js';
 import { legacyMatch } from '../core/icons-legacy.js';
 import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
-import { cookUsage } from '../core/cooklog.js';
+import { cookUsage, deductMode } from '../core/cooklog.js';
 import { todayISO, addDays, nextShoppingDay } from '../core/dates.js';
 import { weekPlanUse } from '../core/plan.js';
 import { TabBar, Toast } from './components.jsx';
@@ -368,7 +368,7 @@ export function App() {
     if (found) return found;
     const p = data.products.find((x) => x.id === id);
     if (!p) return null;
-    const state = replay(p, data.events, today, cookOf(usage, id));
+    const state = replay(p, data.events, today, cookOf(usage, id), deductMode(p, (planNow?.menu ?? data.menuUse)?.inRecipes));
     return { product: p, state, ...forecast(p, state, data.settings, today) };
   };
 

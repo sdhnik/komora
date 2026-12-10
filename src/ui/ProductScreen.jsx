@@ -8,17 +8,22 @@ import { isoWeekday } from '../core/dates.js';
 import { nutritionLine, codesOf, currentCode, labelOf, codeLine } from '../core/nutrition.js';
 import { foreignLine } from '../core/translate.js';
 import { AISLES, aisleOf, aisleName, autoAisle } from '../core/aisles.js';
-import { daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay, WEEKDAY_SHORT, buyDaysLabel } from './format.js';
+import { amount, daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay, WEEKDAY_SHORT, buyDaysLabel } from './format.js';
 
-const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414' };
+const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414', cooked: '#3FA374', spoiled: '#B5483A' };
 const GROUP_COLOR = { now: '#FF6A3D', next: '#EDA82F', stock: '#3FA374', unknown: '#C9CDC8' };
 
-function describe(e, p, today) {
+const roundUnits = (v, unit) => (['g', 'ml'].includes(unit) ? Math.round(v) : Math.round(v * 10) / 10);
+
+function describe(e, p, today, names = {}) {
   const date = e.date === today ? 'сьогодні' : shortDay(e.date);
   if (e.type === 'added') return { date, title: 'Додано', note: '' };
   if (e.type === 'bought') return { date, title: 'Купили', note: boughtLabel(p, parseBought(e.value, p).packs, parseBought(e.value, p).size) };
   if (e.type === 'ranOut') return { date, title: 'Закінчилось', note: '' };
   if (e.type === 'checked') return { date, title: 'Перевірка', note: CHECK_LABEL[e.value] ?? '' };
+  // Приготовано в Печі й зіпсоване за терміном — не події журналу, а висновок із нього (див. replay).
+  if (e.type === 'cooked') return { date, title: `Приготовано: −${amount(roundUnits(e.value, p.unit), p.unit)}`, note: names[e.recipeId] || '' };
+  if (e.type === 'spoiled') return { date, title: `Мабуть, зіпсувалось: ${amount(roundUnits(e.value, p.unit), p.unit)}`, note: p.shelfLifeDays ? `термін ${p.shelfLifeDays} дн. від покупки` : '' };
   return { date, title: e.type, note: '' };
 }
 
@@ -42,7 +47,7 @@ export function ProductScreen({ item, data, today, act, back, open }) {
   const st = item.state;
   const [bold, grey] = packLabel(p, 1);
   const width = item.days === null ? 0 : Math.max(3, Math.min(100, Math.round((item.days / 30) * 100)));
-  const events = [...st.history].reverse().slice(0, 6);
+  const events = [...st.history].reverse().slice(0, 8);
   const eat = isEatNow(p);
   const days = buyDaysOf(p);
   const codes = codesOf(p);
@@ -258,10 +263,10 @@ export function ProductScreen({ item, data, today, act, back, open }) {
       <div class="section-title"><h2>Історія</h2></div>
       <div class="card history">
         {events.length === 0 && <small>Подій ще немає</small>}
-        {events.map((e) => {
-          const d = describe(e, p, today);
+        {events.map((e, i) => {
+          const d = describe(e, p, today, data?.recipeNames);
           return (
-            <div key={e.id}>
+            <div key={e.id + (e.synthetic ? `-${i}` : '')}>
               <span class="d">{d.date}</span>
               <span class="dot" style={{ background: DOT[e.type] ?? '#C9CDC8' }} />
               <div><b>{d.title}</b>{d.note && <small>{d.note}</small>}</div>

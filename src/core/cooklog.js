@@ -1,5 +1,5 @@
 // Журнал готування з Книги рецептів (аркуш cooklog). Комора лише читає його:
-// грами уточнюють швидкість споживання (залишок не списується), «Немає вдома» стає подією «закінчилось».
+// грами списуються із залишку (з COOK.deductFrom) і уточнюють швидкість, «Немає вдома» стає подією «закінчилось».
 
 import { todayISO } from './dates.js';
 
@@ -37,8 +37,19 @@ export function cookUsage(log = [], products = []) {
       const k = unit.get(u.productId);
       if (!k) continue;
       if (!byProduct.has(u.productId)) byProduct.set(u.productId, []);
-      byProduct.get(u.productId).push({ date: e.date, amount: u.grams * k });
+      byProduct.get(u.productId).push({ date: e.date, amount: u.grams * k, recipeId: e.recipeId });
     }
   }
   return { start, byProduct };
+}
+
+/**
+ * Як списувати готування з товару (див. replay): 'recipe' — лише для страв, 'mixed' — і поза стравами,
+ * null — не списуємо (товару немає в стравах Печі або грами не перевести в його одиниці).
+ */
+export function deductMode(p, inRecipes) {
+  if (!p || !inRecipes || !perGram(p)) return null;
+  const has = inRecipes instanceof Set ? inRecipes.has(p.id) : inRecipes.includes(p.id);
+  if (!has) return null;
+  return p.outsideRecipes ? 'mixed' : 'recipe';
 }

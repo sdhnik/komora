@@ -9,6 +9,7 @@ import { bestPack, shopWeekOf } from './plan.js';
 /** Швидкопсувне: живе після покупки не довше за стільки днів (як у генераторі Печі). */
 const PERISHABLE_DAYS = 10;
 import { menuFilter } from './menu.js';
+import { deductMode } from './cooklog.js';
 
 /** Початкова швидкість споживання r, одиниць `unit` на день. */
 export function initialRate(p) {
@@ -47,9 +48,14 @@ export function activeEvents(events, productId) {
 /**
  * Проходить журнал і повертає стан товару на дату `today`.
  * S = null означає, що залишок невідомий.
- * cook — журнал готування { start, items: [{ date, amount }] } (необов'язково): див. COOK.
+ * cook — журнал готування { start, items: [{ date, amount, recipeId }] } (необов'язково): див. COOK.
+ * mode — списання готування (з COOK.deductFrom):
+ *   null     — як раніше: залишок тане за швидкістю, готування лише піднімає швидкість;
+ *   'recipe' — товар лише для страв: залишок = куплене − приготоване, з часом не тане;
+ *   'mixed'  — товар і поза стравами: готування списується, а з часом тане лише частина поза стравами.
+ * Зі списанням швидкопсувне (термін ≤ 10 днів, не морозилка) після терміну від покупки вважається зіпсованим.
  */
-export function replay(product, events, today, cook = null) {
+export function replay(product, events, today, cook = null, mode = null) {
   const evs = activeEvents(events, product.id);
   let r = initialRate(product);
   let S = null;        // залишок, одиниць
@@ -61,12 +67,66 @@ export function replay(product, events, today, cook = null) {
   let misses = 0;
   let lastType = null;
   let lastCheck = null;
+  let zeroDate = null; // зі списанням: день, коли залишок став нулем через готування чи псування
   const history = [];
 
-  const decay = (to) => {
-    if (S !== null && t !== null) S = Math.max(0, S - r * daysBetween(t, to));
-    t = to;
+  const from = mode ? COOK.deductFrom : null;
+  const shelf = mode && product.storage !== 'freezer' && product.shelfLifeDays > 0 && product.shelfLifeDays <= PERISHABLE_DAYS ? product.shelfLifeDays : null;
+  const cookItems = mode && cook?.items ? cook.items.filter((x) => x.date >= from && x.date <= today) : [];
+  // Скільки на день іде в страви (для 'mixed'): за останні до 4 тижнів, щонайменше 14 днів у знаменнику.
+  let cookPerDay = 0;
+  if (mode === 'mixed' && cook?.items?.length) {
+    const since = addDays(today, -COOK.windowDays);
+    const items = cook.items.filter((x) => x.date > since && x.date <= today);
+    const first = items.reduce((m, x) => (m && m < x.date ? m : x.date), null);
+    if (first) cookPerDay = items.reduce((a, x) => a + x.amount, 0) / Math.max(COOK.minDays, daysBetween(first, today) + 1);
+  }
+  // Партії (лише зі списанням): [{ u, exp }] — від старих до нових; exp — останній придатний день.
+  let lots = [];
+  const sum = () => lots.reduce((a, l) => a + l.u, 0);
+  const setLots = (v, exp = Infinity) => { lots = v > 1e-9 ? [{ u: v, exp }] : []; };
+  const take = (v) => {
+    for (const l of lots) { const k = Math.min(l.u, v); l.u -= k; v -= k; if (v <= 1e-9) break; }
+    lots = lots.filter((l) => l.u > 1e-9);
   };
+  const spoil = (to) => {
+    if (!shelf || !lots.length) return;
+    const gone = lots.filter((l) => l.exp < to);
+    if (!gone.length) return;
+    const u = gone.reduce((a, l) => a + l.u, 0);
+    lots = lots.filter((l) => l.exp >= to);
+    S = sum();
+    const date = addDays(gone[gone.length - 1].exp, 1);
+    history.push({ id: `spoiled-${date}`, productId: product.id, date, type: 'spoiled', value: u, synthetic: true });
+    if (S <= 1e-9) zeroDate = date;
+  };
+
+  const decayLegacy = (a, b) => { if (S !== null && b > a) S = Math.max(0, S - r * daysBetween(a, b)); };
+  const maxExp = () => (lots.length ? Math.max(...lots.map((l) => l.exp)) : Infinity);
+  const decay = (to) => {
+    if (S !== null && t !== null && to > t) {
+      let at = t;
+      if (!mode || at < from) {
+        // До дати списання (або без списання) — як раніше: тане за швидкістю.
+        const mid = !mode || to < from ? to : from;
+        decayLegacy(at, mid);
+        if (mode) setLots(S, maxExp());
+        at = mid;
+      }
+      if (mode && to > at) {
+        if (mode === 'mixed') {
+          const rOut = Math.max(0, r - cookPerDay);
+          if (rOut > 0) { take(rOut * daysBetween(at, to)); S = sum(); }
+        }
+        spoil(to);
+        S = sum();
+        if (S <= 1e-9 && zeroDate === null) zeroDate = to;
+      }
+    }
+    if (t === null || to > t) t = to;
+  };
+  // Зміни S, що вже враховують партії: після покупки, перевірки, «закінчилось».
+  const reset = (v, exp = Infinity) => { S = v; if (mode) { setLots(v, exp); zeroDate = v > 1e-9 ? null : zeroDate; } };
   const clampObs = (obs) => Math.min(r * LEARN.clamp[1], Math.max(r * LEARN.clamp[0], obs));
   const learn = (obs, kind) => {
     const w = LEARN.weights[status][kind];
@@ -81,16 +141,29 @@ export function replay(product, events, today, cook = null) {
     }
   };
 
-  for (const e of evs) {
+  // Події й готування разом: у той самий день спершу події (покупка вранці), потім страви.
+  const timeline = evs.map((e) => ({ e })).concat(cookItems.map((c) => ({ c })))
+    .map((x, i) => ({ ...x, i, date: x.e ? x.e.date : x.c.date, k: x.e ? 0 : 1 }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.k - b.k || a.i - b.i));
+
+  for (const { e, c } of timeline) {
+    if (c) {
+      decay(c.date);
+      if (S === null) continue; // невідомий залишок готування не уточнює
+      if (S > 1e-9) { take(c.amount); S = sum(); if (S <= 1e-9) zeroDate = c.date; }
+      history.push({ id: `cooked-${c.date}-${c.recipeId ?? ''}-${history.length}`, productId: product.id, date: c.date, type: 'cooked', value: c.amount, recipeId: c.recipeId, synthetic: true });
+      continue;
+    }
     lastType = e.type;
     if (e.type === 'added') {
       // новий товар або повернений з архіву: залишок невідомий, навчання з нуля (норма лишається)
-      S = null; t = e.date; anchor = null; cycle = null;
+      S = null; t = e.date; anchor = null; cycle = null; lots = []; zeroDate = null;
       status = 'learning'; cycles = 0; misses = 0;
     } else if (e.type === 'bought') {
       decay(e.date);
       const b = parseBought(e.value, product);
-      S = (S ?? 0) + b.packs * b.size;
+      const exp = shelf ? addDays(e.date, shelf) : Infinity;
+      if (mode) { if (S === null) lots = []; lots.push({ u: b.packs * b.size, exp }); S = sum(); zeroDate = null; } else S = (S ?? 0) + b.packs * b.size;
       cycle = { S, date: e.date };
       anchor = { S, date: e.date };
     } else if (e.type === 'ranOut' || (e.type === 'checked' && e.value === 'none')) {
@@ -107,7 +180,8 @@ export function replay(product, events, today, cook = null) {
         }
         cycle = null;
       }
-      S = 0;
+      reset(0);
+      if (mode) zeroDate = e.date;
       anchor = { S: 0, date: e.date };
     } else if (e.type === 'checked') {
       lastCheck = e.date;
@@ -118,7 +192,8 @@ export function replay(product, events, today, cook = null) {
       if (anchor && daysBetween(anchor.date, e.date) >= LEARN.minDays && anchor.S > observed) {
         learn((anchor.S - observed) / daysBetween(anchor.date, e.date), 'check');
       }
-      S = r * CHECK_DAYS[e.value];
+      // Перевірка каже, скільки є; термін — від найновішої партії.
+      reset(r * CHECK_DAYS[e.value], maxExp());
       anchor = { S, date: e.date };
     }
     history.push(e);
@@ -129,20 +204,21 @@ export function replay(product, events, today, cook = null) {
   // Готування як нижня межа швидкості: за останні до 4 тижнів на страви пішло більше, ніж передбачає норма.
   let cookRate = null;
   if (cook?.start && cook.items?.length) {
-    const from = cook.start > addDays(today, -COOK.windowDays) ? cook.start : addDays(today, -COOK.windowDays);
-    const days = daysBetween(from, today);
+    const since = cook.start > addDays(today, -COOK.windowDays) ? cook.start : addDays(today, -COOK.windowDays);
+    const days = daysBetween(since, today);
     if (days >= COOK.minDays) {
-      const sum = cook.items.filter((x) => x.date >= from && x.date <= today).reduce((a, x) => a + x.amount, 0);
-      cookRate = sum / days;
+      const total = cook.items.filter((x) => x.date >= since && x.date <= today).reduce((a, x) => a + x.amount, 0);
+      cookRate = total / days;
       if (cookRate > r) learn(cookRate, 'check');
     }
   }
 
   // Коли залишок досяг нуля сам собою (без події «закінчилось»)
   let zeroAt = null;
-  if (S === 0 && anchor && anchor.S > 0) zeroAt = addDays(anchor.date, Math.ceil(anchor.S / r));
+  if (mode) { if (S === 0 || (S !== null && S <= 1e-9)) { S = 0; zeroAt = zeroDate; } }
+  else if (S === 0 && anchor && anchor.S > 0) zeroAt = addDays(anchor.date, Math.ceil(anchor.S / r));
 
-  return { rate: r, stock: S, status, cycles, misses, lastType, lastCheck, zeroAt, history, cookRate };
+  return { rate: r, stock: S, status, cycles, misses, lastType, lastCheck, zeroAt, history, cookRate, lots: mode ? lots.map((l) => ({ ...l })) : null };
 }
 
 /** Горизонт: днів до найближчого дня покупок + 7 + запас. */
@@ -210,6 +286,7 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
   const { trip, H } = horizon(today, settings);
   const off = menuFilter(menu);
   // План тижня з Печі (requests ≠ null): товари лише для страв купуються рівно під план (buyRequests).
+  const inRecipes = new Set(menu?.inRecipes || []);
   const recipeOnly = (p) => !!requests && (menu?.inRecipes || []).includes(p.id) && !p.outsideRecipes;
   const items = products
     .filter((p) => !p.archived)
@@ -218,7 +295,7 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
         const state = { ...replay(p, events, today), status: 'eat', stock: null, zeroAt: null };
         return { product: p, state, eat: true, due: eatNowDue(p, state.history, today), days: null, group: 'eat', packs: 1, need: null, checkReason: null, offMenu: false };
       }
-      const state = replay(p, events, today, cookOf(usage, p.id));
+      const state = replay(p, events, today, cookOf(usage, p.id), deductMode(p, inRecipes));
       const fc = forecast(p, state, settings, today);
       let req = requests?.get(p.id);
       // Довге зберігання (олія, соуси, крупи): Піч рахувала від свого знімка запасу, а тут запас живий —
