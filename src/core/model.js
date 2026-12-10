@@ -245,6 +245,12 @@ export function replay(product, events, today, cook = null, mode = null) {
   return { rate: r, stock: S, status, cycles, misses, lastType, lastCheck, zeroAt, history, cookRate, lots: mode ? lots.map((l) => ({ ...l })) : null, frozen: mode ? lots.filter((l) => l.frozen).map((l) => ({ u: l.u, since: l.since })) : [] };
 }
 
+/** На вагу: потреба плану вгору до 50 г (0,05 кг / л), а не до цілого кілограма. */
+export const weighed = (need, unit) => {
+  const step = unit === 'kg' || unit === 'l' ? 0.05 : unit === 'g' || unit === 'ml' ? 50 : 1;
+  return Math.max(step, Math.round(Math.ceil(need / step - 1e-9) * step * 1000) / 1000);
+};
+
 /** Горизонт: днів до найближчого дня покупок + 7 + запас. */
 export function horizon(today, settings) {
   const trip = nextShoppingDay(today, settings.shoppingDay);
@@ -306,7 +312,7 @@ const STORAGE_ORDER = { cupboard: 0, fridge: 1, freezer: 2 };
  * menu — меню тижня з Печі (menuUseOf): товари страв без дня не йдуть у список і перевірку,
  * а лежать окремо в offMenu.
  */
-export function buildWeek(products, events, settings, today, usage = null, menu = null, requests = null) {
+export function buildWeek(products, events, settings, today, usage = null, menu = null, requests = null, counted = null) {
   const { trip, H } = horizon(today, settings);
   const off = menuFilter(menu);
   // План тижня з Печі (requests ≠ null): товари лише для страв купуються рівно під план (buyRequests).
@@ -329,10 +335,15 @@ export function buildWeek(products, events, settings, today, usage = null, menu 
         const qty = req.need - atTrip;
         req = qty > 1e-9 ? { ...req, qty } : null;
       }
+      // Товар страв плану, якого Піч не порахувала (немає грамів чи ваги штуки): рядка запиту немає —
+      // купуємо за звичним споживанням, як без плану, а не ховаємо (ревю 10 грудня).
+      if (!req && recipeOnly(p) && !off(p) && !counted?.has(p.id)) return { product: p, state, ...fc, offMenu: false };
+      // Пораховано, і вдома вистачає (qty 0, а для довгого зберігання — після звірки з живим запасом).
+      if (req && !(req.qty > 1e-9)) req = null;
       if (req) {
         // Під план: те, чого бракує на страви (+ звичне споживання, якщо товар купується й поза рецептами).
         const need = recipeOnly(p) ? req.qty : req.qty + (fc.group === 'now' ? fc.need ?? 0 : 0);
-        const pack = p.packType === 'weight' ? { size: Math.ceil(need), packs: 1, name: null, code: null } : bestPack(p, need);
+        const pack = p.packType === 'weight' ? { size: weighed(need, p.unit), packs: 1, name: null, code: null } : bestPack(p, need);
         return { product: p, state, ...fc, group: 'now', need, packs: pack.packs, plan: { qty: req.qty, pack, week: shopWeekOf(trip), ids: req.ids || [] }, offMenu: false };
       }
       // Товар лише для страв, на які вистачає запасу: під план купувати не треба.

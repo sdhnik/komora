@@ -28,7 +28,8 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
     plan: mealPlan.filter((r) => str(r.date) && str(r.recipeId) && str(r.status) !== 'dropped').map((r) => ({ date: str(r.date), recipeId: str(r.recipeId) })),
     // тижні, для яких Піч уже порахувала закупи (будь-який статус): лише тоді Список купує під план
     requestWeeks: [...new Set(buyRequests.map((r) => str(r.forWeek)).filter(Boolean))],
-    requests: buyRequests.filter((r) => str(r.productId) && str(r.status) === 'open' && num(r.qty) > 0).map(requestOf),
+    // qty 0 — Піч порахувала, що вдома вистачає (reason stock): Список такий товар не купує
+    requests: buyRequests.filter((r) => str(r.productId) && str(r.status || 'open') === 'open').map(requestOf),
     // «Не було в магазині» (крок 5): Піч перебудує страви без цих товарів
     missing: buyRequests.filter((r) => str(r.productId) && str(r.status) === 'missing')
       .map(requestOf),
@@ -55,18 +56,29 @@ export function weekPlanUse(planUse, today, trip, events = []) {
   const inMenu = new Set();
   for (const x of planned) for (const pid of planUse.byRecipe[x.recipeId] || []) inMenu.add(pid);
   const weeks = new Set([week]);
+  // Остання покупка: час запису (createdAt), а без нього — день. Покупка до запиту його не виконує,
+  // навіть того самого дня (ревю 10 грудня: після перебудови в неділю новий запит не ховається).
   const lastBuy = new Map();
-  for (const e of events) if (e.type === 'bought' && (!lastBuy.has(e.productId) || lastBuy.get(e.productId) < e.date)) lastBuy.set(e.productId, e.date);
+  for (const e of events) {
+    if (e.type !== 'bought') continue;
+    const at = e.createdAt || `${e.date}T23:59:59.999Z`;
+    if (!lastBuy.has(e.productId) || lastBuy.get(e.productId) < at) lastBuy.set(e.productId, at);
+  }
   const requests = new Map();
+  // Товари, які Піч порахувала для цього тижня (будь-який рядок, і «не було»): решту товарів страв
+  // плану Список купує за звичним споживанням.
+  const counted = new Set([...(planUse.requests || []), ...(planUse.missing || [])].filter((r) => weeks.has(r.forWeek)).map((r) => r.productId));
   for (const r of planUse.requests || []) {
     if (!weeks.has(r.forWeek)) continue;
     const since = r.createdAt.slice(0, 10);
-    if (lastBuy.get(r.productId) >= since) continue;
+    // qty 0 — Піч порахувала, що вдома вистачає: лишається в requests (довге зберігання Комора ще звірить
+    // зі своїм живим запасом), покупкою не «виконується».
+    if (r.qty > 0 && r.createdAt && lastBuy.get(r.productId) >= r.createdAt) continue;
     const cur = requests.get(r.productId);
     const need = r.need === null || r.need === undefined ? null : (cur ? (cur.need ?? 0) : 0) + r.need;
     requests.set(r.productId, { qty: (cur?.qty || 0) + r.qty, need, since, ids: [...(cur?.ids || []), r.id || `${r.forWeek}/${r.productId}`] });
   }
-  return { menu: { inRecipes: planUse.inRecipes, inMenu: [...inMenu], dishesWithDay: planned.length }, requests };
+  return { menu: { inRecipes: planUse.inRecipes, inMenu: [...inMenu], dishesWithDay: planned.length }, requests, counted };
 }
 
 /**
@@ -97,7 +109,7 @@ export function markRequests(planUse, ids, status) {
   const strip = ({ status: _, ...r }) => r;
   return {
     ...planUse,
-    requests: next.filter((r) => r.status === 'open' && r.qty > 0).map(strip),
+    requests: next.filter((r) => r.status === 'open').map(strip),
     missing: next.filter((r) => r.status === 'missing').map(strip),
   };
 }
