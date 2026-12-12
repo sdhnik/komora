@@ -58,9 +58,11 @@ export function weekPlanUse(planUse, today, trip, events = []) {
   const weeks = new Set([week]);
   // Остання покупка: час запису (createdAt), а без нього — день. Покупка до запиту його не виконує,
   // навіть того самого дня (ревю 10 грудня: після перебудови в неділю новий запит не ховається).
+  // Скасована покупка («Куплено» → «Скасувати») запит не виконує: товар повертається у Список.
+  const undone = new Set(events.filter((e) => e.type === 'undone').map((e) => str(e.value)));
   const lastBuy = new Map();
   for (const e of events) {
-    if (e.type !== 'bought') continue;
+    if (e.type !== 'bought' || undone.has(str(e.id))) continue;
     const at = e.createdAt || `${e.date}T23:59:59.999Z`;
     if (!lastBuy.has(e.productId) || lastBuy.get(e.productId) < at) lastBuy.set(e.productId, at);
   }

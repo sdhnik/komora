@@ -29,6 +29,13 @@ describe('план тижня в Коморі', () => {
     expect(weekPlanUse(use, '2026-12-12', '2026-12-13', [{ type: 'bought', productId: 'feta', date: '2026-12-13' }]).requests.size).toBe(0);
     expect(weekPlanUse(use, '2026-12-21', '2026-12-27')).toBeNull(); // плану на ці дні немає
   });
+  it('скасована покупка («Куплено» → «Скасувати») повертає запит у Список', () => {
+    const use = planUseOf(recipes, ingredients, mealPlan, buyRequests);
+    const bought = { id: 'b1', type: 'bought', productId: 'feta', date: '2026-12-13' };
+    expect(weekPlanUse(use, '2026-12-12', '2026-12-13', [bought]).requests.size).toBe(0);
+    const undone = { id: 'u1', type: 'undone', productId: 'feta', date: '2026-12-13', value: 'b1' };
+    expect([...weekPlanUse(use, '2026-12-12', '2026-12-13', [bought, undone]).requests.keys()]).toEqual(['feta']);
+  });
   it('план без закупів (збережений до Печі 0.10) і план поточного тижня — Список як раніше', () => {
     expect(weekPlanUse(planUseOf(recipes, ingredients, mealPlan, []), '2026-12-12', '2026-12-13')).toBeNull();
     const now = [{ id: '2026-12-08/lunchbox', date: '2026-12-08', slot: 'lunchbox', recipeId: 'feta-salad' }];
