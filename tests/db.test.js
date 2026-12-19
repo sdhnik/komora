@@ -42,6 +42,21 @@ describe('сховище', () => {
     expect(after.settings.bufferDays).toBe(2);
   });
 
+  it('резервна копія без ключа Gemini (PK-03, FAM-099)', async () => {
+    const FAKE = 'AIzaTEST-synthetic-key-0000-WXYZ';
+    const store = new Map([['komora.geminiKey', FAKE]]);
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    try {
+      await saveSettings({ shoppingDay: 7 });
+      await saveProduct({ name: 'Сіль', packType: 'pack', packSize: 1, unit: 'kg', daysPerPack: 180, storage: 'cupboard' });
+      const text = JSON.stringify(await exportBackup());
+      expect(text).not.toContain(FAKE);
+      expect(text).not.toContain('geminiKey');
+    } finally {
+      delete globalThis.localStorage;
+    }
+  });
+
   it('чужий файл не відновлюється', async () => {
     await expect(importBackup({ foo: 1 })).rejects.toThrow('Комори');
   });

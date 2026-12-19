@@ -3,7 +3,7 @@ import { Head, Ico, Stepper } from './components.jsx';
 import { dayMonth, plural } from './format.js';
 import { GoogleSignIn } from './SyncForm.jsx';
 import { todayISO } from '../core/dates.js';
-import { getGeminiKey, setGeminiKey } from '../core/labelPhoto.js';
+import { getGeminiKey, setGeminiKey, maskKey, nextKey } from '../core/labelPhoto.js';
 import { aisleOrder, aisleName, moveAisle } from '../core/aisles.js';
 
 const when = (iso) => {
@@ -177,22 +177,25 @@ function GeminiKey() {
   const [draft, setDraft] = useState('');
   if (!edit) {
     return (
-      <button onClick={() => { setDraft(key); setEdit(true); }}>
+      <button onClick={() => { setDraft(''); setEdit(true); }}>
         <Ico name="camera" size={22} width={1.8} />
-        <span><b>Фото етикеток</b><small>{key ? `Ключ Gemini додано · …${key.slice(-4)}` : 'Додайте ключ Gemini, щоб числа читались з фото'}</small></span>
+        <span><b>Фото етикеток</b><small>{key ? `Ключ Gemini додано · ${maskKey(key)}` : 'Додайте ключ Gemini, щоб числа читались з фото'}</small></span>
       </button>
     );
   }
-  const save = (v) => { setGeminiKey(v); setKey(getGeminiKey()); setEdit(false); };
+  // PK-03 (FAM-099): поле відкривається порожнім, ключ не показується; «Скасувати» й порожнє поле ключ не видаляють.
+  const save = () => { setGeminiKey(nextKey(key, draft)); setKey(getGeminiKey()); setDraft(''); setEdit(false); };
+  const remove = () => { setGeminiKey(''); setKey(getGeminiKey()); setDraft(''); setEdit(false); };
   return (
     <div class="key-edit">
       <b>Ключ Gemini</b>
-      <small>Створіть безкоштовний ключ на <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> і вставте сюди. Він зберігається лише на цьому телефоні.</small>
-      <input value={draft} placeholder="AIza…" autocomplete="off" spellcheck={false} onInput={(e) => setDraft(e.currentTarget.value)} />
+      <small>{key ? `Зараз додано ключ ${maskKey(key)}. Щоб замінити, вставте новий.` : 'Ключа ще немає.'} Створіть безкоштовний ключ на <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> і вставте сюди. Він зберігається лише на цьому телефоні. Фото етикеток з цим ключем обробляє Google Gemini. Порада: у Google Cloud обмежте ключ лише Generative Language API і сайтом sdhnik.github.io.</small>
+      <input type="password" value={draft} placeholder={key ? 'Новий ключ' : 'AIza…'} autocomplete="off" autocapitalize="off" spellcheck={false} onInput={(e) => setDraft(e.currentTarget.value)} />
       <div class="two">
-        <button class="btn-dark" disabled={!draft.trim()} onClick={() => save(draft)}>Зберегти</button>
-        <button class="btn-soft" style={{ height: '48px', borderRadius: '14px', boxShadow: 'none', background: '#F3F4F1' }} onClick={() => (key && !draft.trim() ? save('') : setEdit(false))}>{key && !draft.trim() ? 'Видалити' : 'Скасувати'}</button>
+        <button class="btn-dark" disabled={!draft.trim()} onClick={save}>Зберегти</button>
+        <button class="btn-soft" style={{ height: '48px', borderRadius: '14px', boxShadow: 'none', background: '#F3F4F1' }} onClick={() => { setDraft(''); setEdit(false); }}>Скасувати</button>
       </div>
+      {key && <button class="btn-soft" style={{ height: '40px', borderRadius: '14px', boxShadow: 'none', background: 'transparent' }} onClick={remove}>Видалити ключ</button>}
     </div>
   );
 }

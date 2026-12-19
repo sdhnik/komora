@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseGemini, readLabelPhoto } from '../src/core/labelPhoto.js';
+import { parseGemini, readLabelPhoto, maskKey, nextKey } from '../src/core/labelPhoto.js';
 
 const reply = (obj) => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }] });
 
@@ -28,5 +28,27 @@ describe('фото етикетки', () => {
     const f = (status) => async () => ({ ok: false, status, json: async () => ({}) });
     await expect(readLabelPhoto('x', 'k', f(400))).rejects.toThrow(/ключ/);
     await expect(readLabelPhoto('x', 'k', f(429))).rejects.toThrow(/ліміт/);
+  });
+
+  // PK-03 (FAM-099): синтетичний ключ, не справжній.
+  const FAKE = 'AIzaTEST-synthetic-key-0000-WXYZ';
+  it('ключ показується лише останніми 4 символами', () => {
+    expect(maskKey(FAKE)).toBe('…WXYZ');
+    expect(maskKey('')).toBe('');
+  });
+  it('порожнє поле не видаляє чинний ключ, новий — замінює', () => {
+    expect(nextKey(FAKE, '')).toBe(FAKE);
+    expect(nextKey(FAKE, '   ')).toBe(FAKE);
+    expect(nextKey(FAKE, ' AIzaNEW ')).toBe('AIzaNEW');
+    expect(nextKey('', '')).toBe('');
+  });
+  it('тексти помилок Gemini не містять ключа', async () => {
+    for (const status of [400, 403, 429, 500]) {
+      const err = await readLabelPhoto('x', FAKE, async () => ({ ok: false, status, json: async () => ({ error: { message: `bad key ${FAKE}` } }) })).catch((e) => e);
+      expect(err.message).not.toContain(FAKE);
+      expect(err.message).not.toContain('WXYZ');
+    }
+    const off = await readLabelPhoto('x', FAKE, async () => { throw new TypeError(`fetch failed ${FAKE}`); }).catch((e) => e);
+    expect(off.message).not.toContain(FAKE);
   });
 });

@@ -3,6 +3,10 @@
 const KEY = 'komora.geminiKey';
 export const getGeminiKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
 export const setGeminiKey = (v) => { try { v ? localStorage.setItem(KEY, v.trim()) : localStorage.removeItem(KEY); } catch {} };
+/** Ключ для показу: лише останні 4 символи (PK-03, FAM-099). */
+export const maskKey = (k) => (k ? `…${String(k).slice(-4)}` : '');
+/** Який ключ зберегти після редагування: порожнє поле не видаляє чинний ключ (видалення — окремою кнопкою). */
+export const nextKey = (current, draft) => String(draft || '').trim() || current || '';
 
 export const GEMINI_MODEL = 'gemini-flash-latest';
 const URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;

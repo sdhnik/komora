@@ -98,6 +98,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
           <span>
             <b>{photo?.busy ? 'Читаю етикетку…' : 'Фото таблиці'}</b>
             <small class={photo?.error ? 'err' : ''}>{photo?.error ?? photo?.ok ?? (getGeminiKey() ? 'Сфотографуйте таблицю «на 100 г», числа заповняться самі' : 'Потрібен ключ Gemini в налаштуваннях')}</small>
+            <small>Фото обробляється Google Gemini. Знімайте лише етикетку продукту</small>
           </span>
         </label>
       )}
