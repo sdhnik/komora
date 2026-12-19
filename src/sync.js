@@ -2,7 +2,7 @@
 // Телефон — робоча копія. Спершу локальна черга змін переходить у чергу ядра й відправляється,
 // потім забираємо з таблиці товари, події й журнал готування Печі.
 
-import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents, loadProducts, resendFields } from './db.js';
+import { assertWritable, readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents, loadProducts, resendFields } from './db.js';
 import { parseCooklog } from './core/cooklog.js';
 import { recipeUseOf, normCode } from './core/nutrition.js';
 import { menuUseOf, unlinkedOf } from './core/menu.js';
@@ -85,20 +85,76 @@ export async function repairLabels(remote) {
   return n;
 }
 
-/** Локальна черга → черга ядра. Повторна передача безпечна: події не дублюються, товар перезаписується. */
+const LOCAL_KINDS = ['event', 'product', 'request'];
+
+// Контракт версій локальної черги Комори (PK-04). Поле v — формат запису:
+//  - немає v (усі записи до 0.31.0) або v = 1 — поточний формат, передається як раніше;
+//  - будь-яке інше значення — формат новішої Комори: запис і все після нього чекають оновлення
+//    ('newer-format'), не перетворюються на поточний формат і не видаляються.
+// Ця версія сама пише записи без v (як 0.30.x), щоб їх розуміли й старіші встановлені Комори.
+export const LOCAL_FORMAT = 1;
+const formatOf = (o) => (o.v === undefined || o.v === null || o.v === '' ? 1 : Number(o.v));
+const blank = (v) => String(v ?? '').trim() === '';
+
+/**
+ * Чому запис локальної черги не можна передати ядру: '' — можна.
+ * 'newer-format' — запис іншого формату (див. контракт вище); 'unknown-kind' — невідомий вид запису;
+ * 'bad-shape' — запис без даних або без id; 'empty-where' — позначка запиту без id
+ * (умова з порожнім значенням збіглася б з кожним незаповненим рядком таблиці).
+ */
+export function localHold(o) {
+  if (formatOf(o || {}) !== LOCAL_FORMAT) return 'newer-format';
+  if (!LOCAL_KINDS.includes(o?.kind)) return 'unknown-kind';
+  if (!o.data || typeof o.data !== 'object') return 'bad-shape';
+  if (o.kind === 'request') return blank(o.data.id) ? 'empty-where' : '';
+  return blank(o.data.id) ? 'bad-shape' : '';
+}
+
+/**
+ * Локальна черга: що передати ядру зараз і що чекає. Як і в ядрі (PK-04), передаємо лише безперервний
+ * початок черги до першого запису, який передати не можна: пізніші зміни можуть від нього залежати
+ * (новий товар → події з ним). Те, що чекає, лишається в черзі без змін.
+ */
+export function planLocal(outbox) {
+  const sorted = [...outbox].sort((a, b) => a.seq - b.seq);
+  const i = sorted.findIndex((o) => localHold(o));
+  if (i < 0) return { ready: sorted, held: [], reason: '' };
+  return { ready: sorted.slice(0, i), held: sorted.slice(i), reason: localHold(sorted[i]) };
+}
+
+/** Скільки змін локальної черги чекають і чому (без мережі). */
+export async function localQueueState() {
+  const { held, reason } = planLocal(await readOutbox());
+  return { held: held.length, heldReason: reason };
+}
+
+/**
+ * Локальна черга → черга ядра. Повторна передача безпечна: події не дублюються, товар перезаписується.
+ * Видаляє з локальної черги лише передані записи: те, що чекає, і те, що додалося під час передачі, лишається.
+ * Повертає { handed, held, heldReason }.
+ */
 export async function handOver(h) {
-  const outbox = await readOutbox();
-  for (const o of outbox) {
-    if (o.kind === 'event') await h.append('events', { ...o.data, by: 'komora' });
-    // Правка наявного товару — лише змінені поля (changed), щоб не стерти записане з іншого пристрою.
-    // Новий товар і старі записи черги без changed — повністю.
-    else if (o.kind === 'product') await h.upsert('products', o.changed ? pick(o.data, ['id', 'updatedAt', ...o.changed]) : o.data);
-    // «Не було в магазині» / «Повернути»: лише статус запиту плану Печі. Решту рядка й updatedAt пише Піч,
-    // а статус наявного рядка — тільки Комора: так позначка й перерахунок закупів у Печі не перезаписують одне одного.
-    else if (o.kind === 'request') await h.patch('buyRequests', { id: o.data.id }, { status: o.data.status });
+  // Якщо прибрати передане з локальної черги не вдасться (база лише для читання), ядру нічого не передаємо:
+  // інакше наступна спроба додала б ті самі зміни до черги ядра ще раз.
+  await assertWritable();
+  const { ready, held, reason } = planLocal(await readOutbox());
+  const done = [];
+  try {
+    for (const o of ready) {
+      if (o.kind === 'event') await h.append('events', { ...o.data, by: 'komora' });
+      // Правка наявного товару — лише змінені поля (changed), щоб не стерти записане з іншого пристрою.
+      // Новий товар і старі записи черги без changed — повністю.
+      else if (o.kind === 'product') await h.upsert('products', o.changed ? pick(o.data, ['id', 'updatedAt', ...o.changed]) : o.data);
+      // «Не було в магазині» / «Повернути»: лише статус запиту плану Печі. Решту рядка й updatedAt пише Піч,
+      // а статус наявного рядка — тільки Комора: так позначка й перерахунок закупів у Печі не перезаписують одне одного.
+      else if (o.kind === 'request') await h.patch('buyRequests', { id: o.data.id }, { status: o.data.status });
+      done.push(o.seq);
+    }
+  } finally {
+    // Передане вже в черзі ядра: прибираємо лише його, навіть якщо посередині сталася помилка.
+    await clearOutbox(done);
   }
-  await clearOutbox(outbox.map((o) => o.seq));
-  return outbox.length;
+  return { handed: done.length, held: held.length, heldReason: reason };
 }
 
 /**
@@ -111,7 +167,7 @@ export async function syncNow(h) {
   if (!st.signedIn) throw new AuthNeeded();
 
   // 1. Відправити чергу.
-  const pushed = await handOver(h);
+  const pushed = (await handOver(h)).handed;
   await h.sync();
 
   // 2. Забрати все з таблиці (злиття за id, тож повтор нічого не дублює).
@@ -157,5 +213,9 @@ export async function syncNow(h) {
   }
 
   await setMeta('syncState', { lastSync: new Date().toISOString(), eventsTotal: events.length });
-  return { pushed, pulledEvents: merged.addedEvents + cookEvents, pulledProducts: merged.changedProducts, pulledCooklog: fresh.length, eventsTotal: events.length };
+  // Зміни, які чекають (оновлення застосунку чи виправлення): локальні Комори й у черзі ядра. Без мережі.
+  const [local, core] = await Promise.all([localQueueState(), h.status()]);
+  const held = local.held + (core.held || 0);
+  const heldReason = local.heldReason || core.heldReason || '';
+  return { pushed, held, heldReason, pulledEvents: merged.addedEvents + cookEvents, pulledProducts: merged.changedProducts, pulledCooklog: fresh.length, eventsTotal: events.length };
 }

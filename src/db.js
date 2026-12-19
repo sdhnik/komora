@@ -1,6 +1,6 @@
 // Локальне сховище: IndexedDB. Це робоча копія даних; Google Sheets лише синхронізується з нею.
 
-import { openDB } from 'idb';
+import { openDbSafe, UpdateRequired } from 'hospoda-core';
 import { DEFAULT_SETTINGS } from './core/constants.js';
 import { todayISO } from './core/dates.js';
 import { markRequests } from './core/plan.js';
@@ -9,27 +9,89 @@ import { markRequests } from './core/plan.js';
 const DB_NAME = 'hospoda-komora';
 const VERSION = 1;
 
+// Будова бази, яку знає ця версія (PK-04). Якщо колись інша версія Комори відкриє базу новішою,
+// ця перевіряє будову й позначку сумісності і за сумнівів лише читає, а не пише.
+const STORES = {
+  products: { keyPath: 'id' },
+  events: { keyPath: 'id', indexes: { productId: { keyPath: 'productId' } } },
+  outbox: { keyPath: 'seq', autoIncrement: true },
+  meta: { keyPath: null },
+};
+
 let dbPromise = null;
+// Стан бази цього пристрою: { access: 'full' | 'read' | 'none' | 'closed', reason }.
+let access = { access: 'full', reason: '' };
+const storageListeners = new Set();
+
+/** Підписатися на події бази Комори: 'blocked' | 'versionchange' | 'terminated'. Повертає відписку. */
+export function onKomoraStorage(fn) {
+  storageListeners.add(fn);
+  return () => storageListeners.delete(fn);
+}
+
+const emit = (type, info = {}) => {
+  // Інша вкладка оновлює базу або браузер її закрив: це з'єднання більше не пише.
+  if (type === 'versionchange' || type === 'terminated') access = { access: 'closed', reason: type };
+  for (const fn of storageListeners) {
+    try { fn({ type, ...info }); } catch { /* слухач не повинен ламати базу */ }
+  }
+};
+
+/** Чи може ця версія писати в базу цього пристрою. */
+export const komoraStorage = () => ({ ...access });
 
 export function openKomora(name = DB_NAME) {
   if (!dbPromise) {
-    dbPromise = openDB(name, VERSION, {
-      upgrade(db) {
-        db.createObjectStore('products', { keyPath: 'id' });
-        const events = db.createObjectStore('events', { keyPath: 'id' });
-        events.createIndex('productId', 'productId');
-        db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
-        db.createObjectStore('meta');
+    dbPromise = openDbSafe({
+      name,
+      version: VERSION,
+      stores: STORES,
+      upgrade(db, oldVersion) {
+        // Кроки лише додають (правило PK-04): нічого не видаляємо й не перейменовуємо.
+        if (oldVersion < 1) {
+          db.createObjectStore('products', { keyPath: 'id' });
+          const events = db.createObjectStore('events', { keyPath: 'id' });
+          events.createIndex('productId', 'productId');
+          db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+          db.createObjectStore('meta');
+        }
       },
+      onEvent: emit,
+    }).then((r) => {
+      access = { access: r.access, reason: r.reason };
+      if (r.access === 'none') {
+        throw new UpdateRequired('Дані на цьому пристрої записала новіша Комора. Оновіть застосунок.', { reason: 'local-structure' });
+      }
+      return r.db;
     });
   }
   return dbPromise;
 }
 
+/** З'єднання для запису. Якщо писати не можна, нічого не змінюємо й кидаємо UpdateRequired. */
+async function writable() {
+  const db = await openKomora();
+  if (access.access === 'closed') {
+    throw new UpdateRequired('Комору оновлено в іншій вкладці. Перезавантажте сторінку, щоб зберігати зміни.', { reason: 'local-closed' });
+  }
+  if (access.access !== 'full') {
+    throw new UpdateRequired('Дані на цьому пристрої записала новіша Комора. Оновіть застосунок, щоб зберігати зміни.', { reason: 'local-read' });
+  }
+  return db;
+}
+
+/** Кинути UpdateRequired, якщо ця версія не може писати в базу. Перевіряти ДО змін в інших сховищах. */
+export async function assertWritable() {
+  await writable();
+}
+
 /** Тільки для тестів: закрити й забути з'єднання. */
 export async function _reset() {
-  if (dbPromise) (await dbPromise).close();
+  if (dbPromise) {
+    try { (await dbPromise).close(); } catch { /* база не відкрилась */ }
+  }
   dbPromise = null;
+  access = { access: 'full', reason: '' };
 }
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
@@ -65,7 +127,7 @@ export async function loadAll() {
 
 /** Записує подію і ставить її в чергу на синхронізацію. Повертає подію. */
 export async function addEvent(productId, type, value = null, date = todayISO()) {
-  const db = await openKomora();
+  const db = await writable();
   const event = { id: uid(), productId, date, type, value, createdAt: now(), seq: nextSeq() };
   const tx = db.transaction(['events', 'outbox'], 'readwrite');
   await Promise.all([
@@ -82,7 +144,7 @@ export async function addEvent(productId, type, value = null, date = todayISO())
  * Подія звичайна: її видно в історії товару і можна скасувати. Повертає кількість нових подій.
  */
 export async function addCookEvents(log) {
-  const db = await openKomora();
+  const db = await writable();
   const tx = db.transaction(['events', 'outbox', 'products'], 'readwrite');
   let n = 0;
   for (const entry of log) {
@@ -105,7 +167,7 @@ export const undoEvent = (event) => addEvent(event.productId, 'undone', event.id
 
 /** Створює або оновлює товар. Новий товар отримує подію `added`. */
 export async function saveProduct(fields, { addedDate } = {}) {
-  const db = await openKomora();
+  const db = await writable();
   const isNew = !fields.id;
   const product = { archived: false, ...fields, id: fields.id || uid(), updatedAt: now() };
   const tx = db.transaction(['products', 'outbox'], 'readwrite');
@@ -132,7 +194,7 @@ export function changedFields(prev, next) {
 
 /** Відправити наявні поля товару ще раз (лише ці поля, з новим часом зміни). */
 export async function resendFields(id, keys) {
-  const db = await openKomora();
+  const db = await writable();
   const tx = db.transaction(['products', 'outbox'], 'readwrite');
   const p = await tx.objectStore('products').get(id);
   if (!p || !keys.length) { await tx.done; return false; }
@@ -158,13 +220,13 @@ export async function getMeta(key) {
 }
 
 export async function setMeta(key, value) {
-  const db = await openKomora();
+  const db = await writable();
   await db.put('meta', value, key);
 }
 
 /** Поставити в чергу все локальне (при підключенні нової таблиці). */
 export async function enqueueAll() {
-  const db = await openKomora();
+  const db = await writable();
   const [products, events] = await Promise.all([db.getAll('products'), db.getAll('events')]);
   const tx = db.transaction('outbox', 'readwrite');
   for (const p of products) tx.store.add({ kind: 'product', data: p });
@@ -174,7 +236,7 @@ export async function enqueueAll() {
 
 /** Перехід на новий словник іконок: оновлює автоматичні та зниклі іконки. */
 export async function migrateIconSet(key, { match, legacyMatch, hasIcon, renamed }) {
-  const db = await openKomora();
+  const db = await writable();
   if (await db.get('meta', key)) return 0;
   let n = 0;
   for (const p of await db.getAll('products')) {
@@ -193,7 +255,7 @@ export async function migrateIconSet(key, { match, legacyMatch, hasIcon, renamed
 
 /** Спеції й трави з загальною іконкою отримують власну (Fluent Spices). Разово, за ключем у meta. */
 export async function migrateSpiceIcons(key, { match, generic, fresh }) {
-  const db = await openKomora();
+  const db = await writable();
   if (await db.get('meta', key)) return 0;
   let n = 0;
   for (const p of await db.getAll('products')) {
@@ -210,7 +272,7 @@ export async function migrateSpiceIcons(key, { match, generic, fresh }) {
  * див. storagePatch у core/storage.js. Повертає кількість змінених товарів.
  */
 export async function migrateStorage(key, patchOf) {
-  const db = await openKomora();
+  const db = await writable();
   if (await db.get('meta', key)) return 0;
   let n = 0;
   for (const p of await db.getAll('products')) {
@@ -225,7 +287,10 @@ export async function migrateStorage(key, patchOf) {
 /** Статус запитів плану (buyRequests): у знімок planUse одразу і в чергу на таблицю. */
 export async function setRequestStatus(ids, status) {
   if (!ids.length) return;
-  const db = await openKomora();
+  // Без id таблиця не знає, який рядок змінити (умова з порожнім значенням зупинила б усю чергу).
+  // Таку позначку не записуємо зовсім і кажемо про це, а не губимо мовчки.
+  if (ids.some((id) => String(id ?? '').trim() === '')) throw new Error('Не вдалося позначити: у запиту плану немає id');
+  const db = await writable();
   const tx = db.transaction(['meta', 'outbox'], 'readwrite');
   const meta = tx.objectStore('meta');
   const planUse = await meta.get('planUse');
@@ -244,7 +309,7 @@ export async function readOutbox() {
 }
 
 export async function clearOutbox(seqs) {
-  const db = await openKomora();
+  const db = await writable();
   const tx = db.transaction('outbox', 'readwrite');
   for (const s of seqs) tx.store.delete(s);
   await tx.done;
@@ -252,7 +317,7 @@ export async function clearOutbox(seqs) {
 
 /** Зливає дані з таблиці: нові події додаються, товар оновлюється, якщо віддалений новіший. */
 export async function mergeRemote(events, products) {
-  const db = await openKomora();
+  const db = await writable();
   const tx = db.transaction(['events', 'products', 'outbox'], 'readwrite');
   // Товари, чиї зміни ще чекають відправки, не чіпаємо: їх відправить наступна синхронізація.
   const pending = new Set((await tx.objectStore('outbox').getAll()).filter((o) => o.kind === 'product').map((o) => String(o.data.id)));
@@ -281,7 +346,7 @@ export async function mergeRemote(events, products) {
 }
 
 export async function saveSettings(settings) {
-  const db = await openKomora();
+  const db = await writable();
   await db.put('meta', settings, 'settings');
 }
 
@@ -301,7 +366,7 @@ export async function importBackup(data) {
   if (!data || data.app !== 'komora' || !Array.isArray(data.products) || !Array.isArray(data.events)) {
     throw new Error('Це не резервна копія Комори');
   }
-  const db = await openKomora();
+  const db = await writable();
   const tx = db.transaction(['products', 'events', 'meta', 'outbox'], 'readwrite');
   await tx.objectStore('products').clear();
   await tx.objectStore('events').clear();

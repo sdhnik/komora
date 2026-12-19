@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta, setRequestStatus } from '../db.js';
-import { syncNow } from '../sync.js';
+import { komoraStorage, onKomoraStorage, migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta, setRequestStatus } from '../db.js';
+import { syncNow, localQueueState } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
+import { onStorageEvent } from 'hospoda-core';
+import { updateState, onUpdate, applyUpdate } from '../update.js';
+import { noticeOf, heldText } from '../notice.js';
 import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS } from '../core/icons.js';
 import { legacyMatch } from '../core/icons-legacy.js';
 import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
 import { cookUsage, deductMode } from '../core/cooklog.js';
 import { todayISO, addDays, nextShoppingDay } from '../core/dates.js';
 import { weekPlanUse } from '../core/plan.js';
-import { TabBar, Toast } from './components.jsx';
+import { TabBar, Toast, Notice } from './components.jsx';
 import { ListScreen } from './ListScreen.jsx';
 import { CheckScreen } from './CheckScreen.jsx';
 import { StockScreen } from './StockScreen.jsx';
@@ -48,18 +51,37 @@ export function App() {
   // Обліковий запис Google і таблиця «Господа»: { email, signedIn, sheetId, pending }.
   const [account, setAccount] = useState({ email: '', signedIn: false, sheetId: '', pending: 0 });
   const syncing = useRef(false);
+  // Оновлення й сумісність (PK-04): плашка «Є нова версія», зміни, що чекають, база лише для читання.
+  const [compat, setCompat] = useState({ update: updateState(), storageEvent: '', held: 0, heldReason: '' });
+  // База цього пристрою незнайома цій версії: показуємо лише плашку, а не порожній екран.
+  const [fatal, setFatal] = useState(null);
 
+  // Скільки змін чекають і чому: локальна черга Комори й черга ядра. Без мережі.
+  const heldOf = async (st) => {
+    const local = await localQueueState();
+    return { held: local.held + (st.held || 0), heldReason: local.heldReason || st.heldReason || '' };
+  };
   const reload = async () => {
-    const [d, n, st] = await Promise.all([loadAll(), pendingCount(), hospoda.status()]);
-    setData(d);
-    setAccount(st);
-    setPending(n + st.pending);
-    setToday(todayISO());
+    try {
+      const [d, n, st] = await Promise.all([loadAll(), pendingCount(), hospoda.status()]);
+      const h = await heldOf(st);
+      setData(d);
+      setAccount(st);
+      setPending(n + st.pending);
+      // База відкрилась: «закрийте інші вкладки» більше не актуальне.
+      setCompat((c) => ({ ...c, ...h, storageEvent: c.storageEvent === 'blocked' ? '' : c.storageEvent }));
+      setToday(todayISO());
+    } catch (err) {
+      if (err?.name === 'UpdateRequired') setFatal(err);
+      else throw err;
+    }
   };
   const refreshPending = async () => {
     const [n, st] = await Promise.all([pendingCount(), hospoda.status()]);
+    const h = await heldOf(st);
     setAccount(st);
     setPending(n + st.pending);
+    setCompat((c) => ({ ...c, ...h }));
   };
 
   // Синхронізація: тиха у фоні; при ручному запуску — з повідомленням.
@@ -77,10 +99,13 @@ export function App() {
     try {
       const r = await syncNow(hospoda);
       const meta = await getMeta('syncState');
-      setSync({ status: 'ok', error: null, lastSync: meta?.lastSync ?? null, eventsTotal: r?.eventsTotal ?? null });
+      // Частина змін чекає (оновлення чи виправлення): не кажемо «Синхронізовано».
+      const held = r?.held || 0;
+      const heldMsg = held ? heldText(held, r.heldReason) : null;
+      setSync({ status: held ? 'held' : 'ok', error: heldMsg, lastSync: meta?.lastSync ?? null, eventsTotal: r?.eventsTotal ?? null });
       if (r && (r.pulledEvents || r.pulledProducts || r.pulledCooklog)) await reload();
       else await refreshPending();
-      if (manual) showToast('Синхронізовано');
+      if (manual) showToast(heldMsg || 'Синхронізовано');
     } catch (err) {
       const auth = err instanceof AuthNeeded;
       setSync((x) => ({ ...x, status: auth ? 'auth' : 'error', error: auth ? 'Потрібно увійти в Google' : err.message }));
@@ -114,6 +139,10 @@ export function App() {
     const onPop = (e) => setRoute(e.state?.route ?? { tab: 'list' });
     const onVisible = () => document.visibilityState === 'visible' && reload().then(() => runSync());
     const onOnline = () => runSync();
+    const stopUpdate = onUpdate((update) => setCompat((c) => ({ ...c, update })));
+    const onStorage = (e) => setCompat((c) => ({ ...c, storageEvent: e.type === 'incompatible' ? c.storageEvent : e.type }));
+    const stopCoreStorage = onStorageEvent(onStorage);
+    const stopLocalStorage = onKomoraStorage(onStorage);
     // Токен Google живе годину: перший дотик після паузи сам продовжує вхід, без кнопки «Увійти».
     const stopKeep = hospoda.keepSignedIn(() => runSync());
     window.addEventListener('popstate', onPop);
@@ -121,6 +150,9 @@ export function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       stopKeep();
+      stopUpdate();
+      stopCoreStorage();
+      stopLocalStorage();
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
@@ -361,7 +393,31 @@ export function App() {
     },
   };
 
-  if (!data || !week) return null;
+  // Дія не вдалась (наприклад, ця версія не може писати в базу): кажемо про це. Помилку передаємо далі,
+  // щоб екран не закрився й введене не зникло.
+  for (const [k, f] of Object.entries(act)) {
+    act[k] = async (...args) => {
+      try {
+        return await f(...args);
+      } catch (err) {
+        if (!(err instanceof AuthNeeded)) showToast(err?.message || 'Не вдалося');
+        throw err;
+      }
+    };
+  }
+
+  const notice = noticeOf('Комора', { ...compat, localAccess: komoraStorage().access, coreAccess: account.storage?.access, writeBlockedBy: account.writeBlockedBy });
+  const onNotice = () => (notice?.action === 'update' ? applyUpdate() : window.location.reload());
+
+  if (fatal) {
+    return (
+      <main class="screen">
+        <Notice notice={notice || { text: 'Потрібне оновлення', small: fatal.message }} onAction={onNotice} />
+      </main>
+    );
+  }
+  // Поки база відкривається (наприклад, її тримає стара вкладка) — плашка замість порожнього екрана.
+  if (!data || !week) return notice ? <main class="screen"><Notice notice={notice} onAction={onNotice} /></main> : null;
 
   const itemFor = (id) => {
     const found = week.items.find((x) => x.product.id === id);
@@ -377,6 +433,7 @@ export function App() {
   if (!data.settings.welcomed && data.products.length === 0 && route.screen !== 'add') {
     return (
       <>
+        <Notice notice={notice} onAction={onNotice} />
         <WelcomeScreen act={act} />
         <Toast toast={toast} low />
       </>
@@ -397,6 +454,8 @@ export function App() {
   const tabs = !route.screen;
   return (
     <>
+      {/* Лише на головних вкладках: на екрані введення плашка не спокушає перезавантажити посеред правки. */}
+      {tabs && <Notice notice={notice} onAction={onNotice} />}
       {screen}
       {tabs && <TabBar tab={route.tab} onTab={setTab} />}
       <Toast toast={toast} low={!tabs} />

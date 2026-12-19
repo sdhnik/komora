@@ -83,6 +83,17 @@ export function TabBar({ tab, onTab }) {
   );
 }
 
+/** Плашка про оновлення й сумісність (PK-04). Дія — лише з дотику. */
+export function Notice({ notice, onAction }) {
+  if (!notice) return null;
+  return (
+    <div class="notice" role="status">
+      <span><b>{notice.text}</b><small>{notice.small}</small></span>
+      {notice.action && <button onClick={onAction}>{notice.button}</button>}
+    </div>
+  );
+}
+
 export function Toast({ toast, low }) {
   if (!toast) return null;
   return (

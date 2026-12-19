@@ -1,3 +1,4 @@
+import { VERSION as CORE_VERSION } from 'hospoda-core';
 import { useRef, useState } from 'preact/hooks';
 import { Head, Ico, Stepper } from './components.jsx';
 import { dayMonth, plural } from './format.js';
@@ -99,15 +100,15 @@ export function SettingsScreen({ data, pending, sync, account, act, back, open }
       ) : (
         <div class="card set-card">
           <div class="set-row" style={{ border: 0, paddingTop: 0 }}>
-            <div class="set-ico" style={{ background: sync.status === 'error' || sync.status === 'auth' ? '#FFEDE5' : '#E3F2E8' }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={sync.status === 'error' || sync.status === 'auth' ? '#D2401F' : '#2E7D57'} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <div class="set-ico" style={{ background: sync.status === 'error' || sync.status === 'auth' || sync.status === 'held' ? '#FFEDE5' : '#E3F2E8' }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={sync.status === 'error' || sync.status === 'auth' || sync.status === 'held' ? '#D2401F' : '#2E7D57'} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7z" />
-                {sync.status === 'error' || sync.status === 'auth' ? <path d="M12 10.5v3M12 15.8v.01" stroke-width="2" /> : <path d="M9.5 13.5l2 2 3.5-3.5" />}
+                {sync.status === 'error' || sync.status === 'auth' || sync.status === 'held' ? <path d="M12 10.5v3M12 15.8v.01" stroke-width="2" /> : <path d="M9.5 13.5l2 2 3.5-3.5" />}
               </svg>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <b>{!account.signedIn ? 'Вхід минув' : sync.status === 'syncing' ? 'Синхронізую…' : sync.status === 'error' ? 'Помилка синхронізації' : 'Синхронізовано'}</b>
-              <small>{!account.signedIn ? 'Google пускає на годину. Увійдіть ще раз, щоб відправити зміни' : sync.status === 'error' ? sync.error : `Останній раз ${when(sync.lastSync)}${pending ? ` · ${pending} ${plural(pending, ['зміна чекає', 'зміни чекають', 'змін чекають'])}` : ' · нічого не чекає'}`}</small>
+              <b>{!account.signedIn ? 'Вхід минув' : sync.status === 'syncing' ? 'Синхронізую…' : sync.status === 'error' ? 'Помилка синхронізації' : sync.status === 'held' ? 'Відправлено не все' : 'Синхронізовано'}</b>
+              <small>{!account.signedIn ? 'Google пускає на годину. Увійдіть ще раз, щоб відправити зміни' : sync.status === 'error' || sync.status === 'held' ? sync.error : `Останній раз ${when(sync.lastSync)}${pending ? ` · ${pending} ${plural(pending, ['зміна чекає', 'зміни чекають', 'змін чекають'])}` : ' · нічого не чекає'}`}</small>
             </div>
           </div>
           <div class="kv">
@@ -166,7 +167,7 @@ export function SettingsScreen({ data, pending, sync, account, act, back, open }
         </button>
       </div>
 
-      <p class="note" style={{ textAlign: 'center', paddingTop: '10px' }}>Комора · версія {__APP_VERSION__}</p>
+      <p class="note" style={{ textAlign: 'center', paddingTop: '10px' }}>Комора {__APP_VERSION__} · ядро {CORE_VERSION}</p>
     </main>
   );
 }
