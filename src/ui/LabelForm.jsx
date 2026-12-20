@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Head, Ico, Tile } from './components.jsx';
 import { ProductPicker } from './ProductPicker.jsx';
-import { suggestProducts, sizeInUnit, typicalFor, hasNutrition } from '../core/nutrition.js';
+import { suggestProducts, sizeInUnit, typicalFor, hasNutrition, isFood } from '../core/nutrition.js';
 import { amount } from './format.js';
 import { shrinkPhoto, readLabelPhoto, getGeminiKey } from '../core/labelPhoto.js';
 
@@ -43,13 +43,15 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
   const nums = Object.fromEntries(ROWS.map(([k]) => [k, toNum(vals[k])]));
   const pieceNum = toNum(piece);
   const bad = Object.values(nums).some((v) => Number.isNaN(v)) || Number.isNaN(pieceNum);
-  const valid = !bad && nums.kcal100 !== null && (isNew ? newName.trim().length > 0 : !!p);
+  // Побутовий товар (паста, рушники, мило): калорій немає, зберігаємо лише штрихкод і марку.
+  const nonFood = !isNew && !!p && !isFood(p);
+  const valid = !bad && (nonFood || nums.kcal100 !== null) && (isNew ? newName.trim().length > 0 : !!p);
 
   const save = async () => {
     if (!valid || busy) return;
     setBusy(true);
-    const fields = { ...nums, nutritionSource: off ? 'off' : 'label' };
-    if (pieceNum) fields.gramsPerPiece = pieceNum; // і для нештучного: рецепти можуть рахувати кубиками, скибками
+    const fields = nonFood ? {} : { ...nums, nutritionSource: off ? 'off' : 'label' };
+    if (pieceNum && !nonFood) fields.gramsPerPiece = pieceNum; // і для нештучного: рецепти можуть рахувати кубиками, скибками
     if (sizeDiffers && packChoice === 'new') fields.packSize = offSize;
     try { await onSave({ target: isNew ? null : p, newName: newName.trim(), fields, brand: brand.trim() || undefined, codeSize: offSize || initial?.packSize || undefined }); } finally { setBusy(false); }
   };
@@ -91,7 +93,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
         </div>
       )}
 
-      {off?.kcal100 == null && (
+      {!nonFood && off?.kcal100 == null && (
         <label class={`card photo-btn ${photo?.busy ? 'busy' : ''}`}>
           <input type="file" accept="image/*" capture="environment" hidden disabled={photo?.busy} onChange={(e) => { fromPhoto(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
           <span class="tile soft"><Ico name="camera" size={22} width={1.9} /></span>
@@ -102,19 +104,20 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
           </span>
         </label>
       )}
-      {off?.kcal100 == null && copyFrom && (
+      {!nonFood && off?.kcal100 == null && copyFrom && (
         <button class="card photo-btn" onClick={() => setVals(Object.fromEntries(ROWS.map(([k]) => [k, str(copyFrom[k])])))}>
           <span class="tile soft"><Ico name="tag" size={22} width={1.9} /></span>
           <span><b>Такі самі, як в іншої марки?</b><small>Взяти {copyFrom.name ? `«${copyFrom.name}»: ` : ''}{str(copyFrom.kcal100)} ккал</small></span>
         </button>
       )}
-      {off?.kcal100 == null && p && typicalFor(p) && (
+      {!nonFood && off?.kcal100 == null && p && typicalFor(p) && (
         <button class="card photo-btn" onClick={() => { const t = typicalFor(p); setVals({ kcal100: str(t.kcal), protein100: str(t.protein), carbs100: str(t.carbs), fat100: str(t.fat) }); }}>
           <span class="tile soft"><Ico name="tag" size={22} width={1.9} /></span>
           <span><b>Таблиці немає?</b><small>Взяти типові значення для «{p.name}»: {typicalFor(p).kcal} ккал</small></span>
         </button>
       )}
-      <div class="card qblock">
+      {nonFood && <p class="note">Побутовий товар: калорії не потрібні, збережуться штрихкод і марка.</p>}
+      {!nonFood && <div class="card qblock">
         <div class="label-head"><b>На 100 г</b><small>{off ? 'звірте з етикеткою' : 'колонка «100 г» на етикетці'}</small></div>
         {ROWS.map(([k, label, unit]) => (
           <label class="label-row" key={k}>
@@ -123,7 +126,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
             <i>{unit}</i>
           </label>
         ))}
-      </div>
+      </div>}
 
       {code && (
         <div class="card qblock">
@@ -170,7 +173,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
         </div>
       )}
 
-      {(
+      {!nonFood && (
         <div class="card qblock">
           <label class="label-row" style={{ borderBottom: 0 }}>
             <span>Вага однієї штуки</span>
@@ -183,7 +186,7 @@ export function LabelForm({ title, sub, off, target, fixed, products, onSave, on
 
       <div style={{ marginTop: 'auto', paddingTop: '8px' }}>
         <button class="btn-big" disabled={!valid || busy} style={{ background: valid ? undefined : '#C9CDC8' }} onClick={save}>
-          {valid ? saveLabel : nums.kcal100 === null ? 'Вкажіть калорії' : bad ? 'Перевірте числа' : 'Виберіть товар'}
+          {valid ? (nonFood ? 'Зберегти без етикетки' : saveLabel) : nums.kcal100 === null ? 'Вкажіть калорії' : bad ? 'Перевірте числа' : 'Виберіть товар'}
         </button>
       </div>
       {picker && <ProductPicker products={products} onPick={pick} onClose={() => setPicker(false)} />}

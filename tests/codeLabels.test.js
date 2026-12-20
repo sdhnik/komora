@@ -78,3 +78,14 @@ describe('купую й одразу з’їдаю', () => {
     expect(w.groups.unknown).toEqual([]);
   });
 });
+
+describe('побутовий товар без етикетки (20 грудня)', () => {
+  it('штрихкод зберігається без калорій, товар лишається без цифр', () => {
+    const paste = { id: 'tp', name: 'Зубна паста', icon: 'lotion', barcode: '' };
+    const p = apply(paste, withLabel(paste, '5900000000001', {}, { name: 'Colgate' }));
+    expect(p.barcode).toBe('5900000000001');
+    expect(labelOf(p, '5900000000001')).toEqual({ name: 'Colgate' });
+    expect(p.kcal100).toBeUndefined();
+    expect(currentCode(p)).toBe('5900000000001');
+  });
+});
