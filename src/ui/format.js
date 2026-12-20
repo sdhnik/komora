@@ -16,6 +16,8 @@ const PACK = {
   chunk: ['шматок', 'шматки', 'шматків'],
   jar: ['банка', 'банки', 'банок'],
 };
+// «1,5 лотка», «2,5 шматка»: дробове число — родовий однини.
+const FRACTION = { tray: 'лотка', chunk: 'шматка' };
 const UNIT = { g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт' };
 export const STORAGE_LABEL = { cupboard: 'Шафа', fridge: 'Холодильник', freezer: 'Морозилка' };
 
@@ -38,6 +40,26 @@ export function packLabel(p, packs = 1, size = p.packSize) {
   const name = cap((PACK[p.packType] ?? PACK.package)[0]);
   if (p.packType === 'loaf' || (p.unit === 'pcs' && size === 1 && p.packSize === 1)) return [name, ''];
   return [name, ` · ${amount(size, p.unit)}`];
+}
+
+/**
+ * Скільки вдома за розрахунком Комори: «≈ 1,5 пачки · 300 г», «≈ 4 шт», «≈ 650 г».
+ * null — залишок невідомий або вже закінчилось (це й так видно з днів).
+ */
+export function stockLabel(p, stock) {
+  if (stock === null || stock === undefined || !Number.isFinite(stock) || stock <= 1e-9) return null;
+  const units = p.unit === 'pcs' ? Math.max(1, Math.round(stock)) : ['g', 'ml'].includes(p.unit) ? (stock >= 100 ? Math.round(stock / 10) * 10 : Math.max(1, Math.round(stock)))
+    : ['kg', 'l'].includes(p.unit) && stock < 1 ? Math.max(0.01, Math.round(stock * 100) / 100) : Math.round(stock * 10) / 10;
+  if (p.packType === 'weight' || !(p.packSize > 0)) return `≈ ${amount(units, p.unit)}`;
+  if (p.packType === 'piece' || (p.unit === 'pcs' && p.packSize === 1 && p.packType !== 'loaf')) return `≈ ${num(Math.max(1, Math.round(stock)))} шт`;
+  const forms = PACK[p.packType] ?? PACK.package;
+  const ratio = stock / p.packSize;
+  const packs = Math.round(ratio * 2) / 2;
+  if (ratio < 0.5 && p.unit === 'pcs' && p.packSize === 1) return 'менше половини';
+  if (ratio < 0.5) return `≈ ${amount(units, p.unit)}`; // менше пів упаковки — лише кількість
+  const word = Number.isInteger(packs) ? plural(packs, forms) : (FRACTION[p.packType] ?? forms[1]);
+  const tail = p.unit === 'pcs' && p.packSize === 1 ? '' : ` · ${amount(units, p.unit)}`;
+  return `≈ ${num(packs)} ${word}${tail}`;
 }
 
 /** Чи можна для товару вибрати інший розмір упаковки при покупці. */

@@ -552,3 +552,4 @@ button:disabled { cursor: default; }
 /* «Завершити закупи» під Списком (крок 5 генератора) */
 .btn-soft.finish { width: 100%; margin-top: 10px; flex: none; min-height: 52px; }
 .btn-big:disabled { opacity: .45; }
+.hero-stock { font-size: 15px; color: var(--ink-2); text-align: center; }

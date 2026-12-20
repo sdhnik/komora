@@ -8,7 +8,7 @@ import { isoWeekday } from '../core/dates.js';
 import { nutritionLine, codesOf, currentCode, labelOf, codeLine } from '../core/nutrition.js';
 import { foreignLine } from '../core/translate.js';
 import { AISLES, aisleOf, aisleName, autoAisle } from '../core/aisles.js';
-import { amount, daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay, WEEKDAY_SHORT, buyDaysLabel } from './format.js';
+import { amount, daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE_LABEL, CHECK_OPTIONS, CHECK_LABEL, shortDay, WEEKDAY_SHORT, buyDaysLabel, stockLabel } from './format.js';
 
 const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414', cooked: '#3FA374', spoiled: '#B5483A', frozen: '#4A90C2' };
 const GROUP_COLOR = { now: '#FF6A3D', next: '#EDA82F', stock: '#3FA374', unknown: '#C9CDC8' };
@@ -101,6 +101,7 @@ export function ProductScreen({ item, data, today, act, back, open }) {
               {daysLabel(item.days).replace(/^./, (c) => c.toUpperCase())}
             </div>
             <div class="track"><i style={{ width: `${width}%`, background: GROUP_COLOR[item.group] }} /></div>
+            {stockLabel(p, st.stock) && <div class="hero-stock">Удома {stockLabel(p, st.stock)}</div>}
           </>
         )}
       </div>
