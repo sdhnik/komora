@@ -190,7 +190,17 @@ describe('словник', () => {
     expect(guessProduct('Олія соняшникова')).toMatchObject({ icon: 'oil', packType: 'bottle' });
     expect(guessProduct('Перець солодкий')).toMatchObject({ icon: 'pepper', packType: 'piece' });
     expect(guessProduct('Тортильї цільнозернові')).toMatchObject({ icon: 'flatbread' });
-    expect(guessProduct('Ополіскувач для білизни')).toMatchObject({ known: true, icon: 'lotion' });
+    expect(guessProduct('Ополіскувач для білизни')).toMatchObject({ known: true, icon: 'fabric_softener' });
+  });
+  it('побутові товари отримують свої іконки (Fluent Household)', () => {
+    expect(guessProduct('Зубна паста')).toMatchObject({ icon: 'toothpaste', unit: 'ml' });
+    expect(guessProduct('Засіб для посуду')).toMatchObject({ icon: 'dishwashing_liquid', packType: 'bottle' });
+    expect(guessProduct('Пакети для заморожування')).toMatchObject({ icon: 'freezer_bags', unit: 'pcs', storage: 'cupboard' });
+    expect(guessProduct('Губки для посуду')).toMatchObject({ icon: 'dish_sponges', packSize: 5 });
+    expect(guessProduct('Таблетки для унітазу')).toMatchObject({ icon: 'toilet_tablets' });
+    expect(guessProduct('Туалетний папір')).toMatchObject({ icon: 'toilet_paper', packSize: 8 });
+    expect(guessProduct('Арахісова паста')).toMatchObject({ icon: 'peanut_butter' });
+    expect(guessProduct('Заморожені ягоди')).toMatchObject({ storage: 'freezer' });
   });
   it('невідомий товар отримує запасні відповіді', () => {
     expect(guessProduct('Корм для кота')).toMatchObject({ known: false, icon: 'cart', packType: 'package' });

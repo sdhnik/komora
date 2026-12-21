@@ -5,7 +5,7 @@ import { hospoda, AuthNeeded } from '../hospoda.js';
 import { onStorageEvent } from 'hospoda-core';
 import { updateState, onUpdate, applyUpdate } from '../update.js';
 import { noticeOf, heldText } from '../notice.js';
-import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS } from '../core/icons.js';
+import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS, HOUSEHOLD_ICON_IDS, OLD_HOUSEHOLD_ICONS } from '../core/icons.js';
 import { legacyMatch } from '../core/icons-legacy.js';
 import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
 import { cookUsage, deductMode } from '../core/cooklog.js';
@@ -133,6 +133,7 @@ export function App() {
       .then(() => migrateIconSet('migr-icons-3', { match: matchIcon, legacyMatch, hasIcon, renamed: RENAMED_ICONS }))
       .then(() => migrateSpiceIcons('migr-spice-icons-1', { match: matchIcon, generic: new Set(['spices', 'dried_herbs', 'sugar', 'herbs']), fresh: SPICE_ICON_IDS }))
       .then(() => migrateSpiceIcons('migr-new-icons-1', { match: matchIcon, generic: OLD_GENERIC_ICONS, fresh: NEW_ICON_IDS }))
+      .then(() => migrateSpiceIcons('migr-household-icons-1', { match: matchIcon, generic: OLD_HOUSEHOLD_ICONS, fresh: HOUSEHOLD_ICON_IDS }))
       .then(() => migrateStorage('migr-storage-1', storagePatch))
       .catch(() => {}).then(() => reload()).then(() => runSync());
     getMeta('syncState').then((m) => m?.lastSync && setSync((x) => ({ ...x, lastSync: m.lastSync, eventsTotal: m.eventsTotal ?? null })));
