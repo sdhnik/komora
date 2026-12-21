@@ -101,7 +101,6 @@ export function ProductScreen({ item, data, today, act, back, open }) {
               {daysLabel(item.days).replace(/^./, (c) => c.toUpperCase())}
             </div>
             <div class="track"><i style={{ width: `${width}%`, background: GROUP_COLOR[item.group] }} /></div>
-            {stockLabel(p, st.stock) && <div class="hero-stock">Удома {stockLabel(p, st.stock)}</div>}
           </>
         )}
       </div>
@@ -127,6 +126,7 @@ export function ProductScreen({ item, data, today, act, back, open }) {
       <div class="card params">
         <div><span>Упаковка</span><b>{bold}{grey}</b></div>
         {!eat && <div><span>Вистачає</span><b>{rateLabel(p, st.rate)}</b></div>}
+        {!eat && stockLabel(p, st.stock) && <div><span>Удома</span><b>{stockLabel(p, st.stock)}</b></div>}
         <button class="param-link" onClick={() => setAisleSheet(true)}>
           <span><span>Відділ у магазині</span><b>{aisleName(aisleOf(p))}</b></span>
           <Ico name="chevron" size={16} color="#6E736F" width={2.2} />
