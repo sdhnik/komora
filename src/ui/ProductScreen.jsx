@@ -1,5 +1,6 @@
 import { menuStatus } from '../core/menu.js';
 import { parseBought, buyDaysOf, isEatNow } from '../core/model.js';
+import { spoilReason, packRows } from '../core/spoil.js';
 import { useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Head, Ico, Tile } from './components.jsx';
@@ -13,9 +14,21 @@ import { amount, daysLabel, isUrgent, packLabel, rateLabel, boughtLabel, STORAGE
 const DOT = { added: '#C9CDC8', bought: '#FF6A3D', checked: '#EDA82F', ranOut: '#141414', cooked: '#3FA374', spoiled: '#B5483A', frozen: '#4A90C2' };
 const GROUP_COLOR = { now: '#FF6A3D', next: '#EDA82F', stock: '#3FA374', unknown: '#C9CDC8' };
 
-const roundUnits = (v, unit) => (['g', 'ml'].includes(unit) ? Math.round(v) : Math.round(v * 10) / 10);
+// грами й мілілітри цілі; кілограми, літри й штуки — до сотих (350 г із «кг» не стають 400)
+const roundUnits = (v, unit) => (['g', 'ml'].includes(unit) ? Math.round(v) : Math.round(v * 100) / 100);
 
-function describe(e, p, today, names = {}) {
+const units = (v, p) => amount(roundUnits(v, p.unit), p.unit);
+
+const REASON = {
+  opened: (r) => `відкрито ${r.exact ? '' : 'не пізніше '}${shortDay(r.date)}, після відкриття ${r.days} дн.`,
+  thawed: (r) => `розморожено ${shortDay(r.date)}, далі живе ${r.days} дн.`,
+  bought: (r) => `куплено ${shortDay(r.date)}, термін ${r.days} дн.`,
+  term: () => 'минув термін придатності',
+};
+
+const reasonText = (r) => REASON[r.why](r);
+
+function describe(e, p, today, names = {}, all = []) {
   const date = e.date === today ? 'сьогодні' : shortDay(e.date);
   if (e.type === 'added') return { date, title: 'Додано', note: '' };
   if (e.type === 'bought') return { date, title: 'Купили', note: boughtLabel(p, parseBought(e.value, p).packs, parseBought(e.value, p).size) };
@@ -24,7 +37,7 @@ function describe(e, p, today, names = {}) {
   // Приготовано в Печі й зіпсоване за терміном — не події журналу, а висновок із нього (див. replay).
   if (e.type === 'cooked') return { date, title: `Приготовано: −${amount(roundUnits(e.value, p.unit), p.unit)}`, note: names[e.recipeId] || '' };
   if (e.type === 'frozen') return { date, title: `У морозилку: ${amount(roundUnits(e.value, p.unit), p.unit)}`, note: 'заморожено в Печі' };
-  if (e.type === 'spoiled') return { date, title: `Мабуть, зіпсувалось: ${amount(roundUnits(e.value, p.unit), p.unit)}`, note: p.shelfLifeDays ? `термін ${p.shelfLifeDays} дн. від покупки` : '' };
+  if (e.type === 'spoiled') return { date, title: `Мабуть, зіпсувалось: ${amount(roundUnits(e.value, p.unit), p.unit)}`, note: reasonText(spoilReason(e, p, all)) };
   return { date, title: e.type, note: '' };
 }
 
@@ -50,6 +63,7 @@ export function ProductScreen({ item, data, today, act, back, open }) {
   const width = item.days === null ? 0 : Math.max(3, Math.min(100, Math.round((item.days / 30) * 100)));
   const events = [...st.history].reverse().slice(0, 8);
   const eat = isEatNow(p);
+  const packs = eat ? null : packRows(st);
   const days = buyDaysOf(p);
   const codes = codesOf(p);
   const cur = currentCode(p);
@@ -127,12 +141,19 @@ export function ProductScreen({ item, data, today, act, back, open }) {
         <div><span>Упаковка</span><b>{bold}{grey}</b></div>
         {!eat && <div><span>Вистачає</span><b>{rateLabel(p, st.rate)}</b></div>}
         {!eat && stockLabel(p, st.stock) && <div><span>Удома</span><b>{stockLabel(p, st.stock)}</b></div>}
+        {packs?.opened.map((l, i) => (
+          <div key={`o${i}`}><span>Відкрито</span><b class="nowrap">{l.exact ? '' : 'не пізніше '}{shortDay(l.since)}{l.until ? `, до ${shortDay(l.until)}` : ''} · {units(l.u, p)}</b></div>
+        ))}
+        {packs?.sealed.map((l, i) => (
+          <div key={`s${i}`}><span>Закрито</span><b class="nowrap">{l.packs > 1 ? `${l.packs} × ` : ''}{units(l.packs > 1 ? l.size : l.u, p)}{l.until ? `, до ${shortDay(l.until)}` : ''}</b></div>
+        ))}
+        {packs?.unknown > 1e-6 && <div><span>Дата відкриття</span><b class="nowrap">невідома · {units(packs.unknown, p)}</b></div>}
         <button class="param-link" onClick={() => setAisleSheet(true)}>
           <span><span>Відділ у магазині</span><b>{aisleName(aisleOf(p))}</b></span>
           <Ico name="chevron" size={16} color="#6E736F" width={2.2} />
         </button>
         <div><span>Зберігання</span><b class="nowrap">{STORAGE_LABEL[p.storage] ?? '—'}{p.shelfLifeDays ? ` · ${p.shelfLifeDays} дн.` : ''}</b></div>
-        {p.openDays ? <div><span>Відкрите</span><b class="nowrap">{p.openDays} дн.</b></div> : null}
+        {p.openDays ? <div><span>Після відкриття</span><b class="nowrap">{p.openDays} дн.</b></div> : null}
         {p.freezable && <div><span>Залишок</span><b class="nowrap">можна заморозити</b></div>}
         {st.frozen?.length > 0 && <div><span>У морозилці</span><b class="nowrap">{amount(roundUnits(st.frozen.reduce((a, l) => a + l.u, 0), p.unit), p.unit)} · з {shortDay(st.frozen.map((l) => l.since).sort()[0])}</b></div>}
         {!eat && <div>
@@ -267,7 +288,7 @@ export function ProductScreen({ item, data, today, act, back, open }) {
       <div class="card history">
         {events.length === 0 && <small>Подій ще немає</small>}
         {events.map((e, i) => {
-          const d = describe(e, p, today, data?.recipeNames);
+          const d = describe(e, p, today, data?.recipeNames, st.history);
           return (
             <div key={e.id + (e.synthetic ? `-${i}` : '')}>
               <span class="d">{d.date}</span>

@@ -2,6 +2,7 @@
 // Піч пише buyRequests — скільки товару докупити до того, що вдома (одиниці Комори, без округлення).
 // Комора округлює до цілих упаковок і радить марку, чия упаковка підходить найкраще. Чисті функції.
 
+import { dishUses } from 'hospoda-core/portions';
 import { addDays, isoWeekday } from './dates.js';
 import { labelMap } from './nutrition.js';
 
@@ -15,6 +16,7 @@ const requestOf = (r) => ({ id: str(r.id), productId: str(r.productId), qty: num
 export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequests = []) {
   const active = new Set(recipes.filter((r) => str(r.id) && (str(r.active) === '' || bool(r.active))).map((r) => str(r.id)));
   const byRecipe = {};
+  const rows = {};
   const inRecipes = new Set();
   for (const row of ingredients) {
     const pid = str(row.productId); const rid = str(row.recipeId);
@@ -22,10 +24,13 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
     inRecipes.add(pid);
     if (bool(row.optional)) continue;
     (byRecipe[rid] ||= []).includes(pid) || byRecipe[rid].push(pid);
+    // Поля, з яких ядро рахує грами страви (hospoda-core/portions).
+    (rows[rid] ||= []).push(Object.fromEntries(['productId', 'name', 'qty', 'grams', 'note', 'role', 'scalable'].map((k) => [k, str(row[k])]).filter(([, v]) => v)));
   }
   return {
     byRecipe, inRecipes: [...inRecipes],
-    plan: mealPlan.filter((r) => str(r.date) && str(r.recipeId) && str(r.status) !== 'dropped').map((r) => ({ date: str(r.date), recipeId: str(r.recipeId) })),
+    rows, // інгредієнти страв у масштабі рецепта, без «за бажанням»
+    plan: mealPlan.filter((r) => str(r.date) && str(r.recipeId) && str(r.status) !== 'dropped').map((r) => ({ date: str(r.date), recipeId: str(r.recipeId), portion: num(r.portion) > 0 ? num(r.portion) : 1 })),
     // тижні, для яких Піч уже порахувала закупи (будь-який статус): лише тоді Список купує під план
     requestWeeks: [...new Set(buyRequests.map((r) => str(r.forWeek)).filter(Boolean))],
     // qty 0 — Піч порахувала, що вдома вистачає (reason stock): Список такий товар не купує
@@ -40,13 +45,15 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
 export const shopWeekOf = (trip) => (isoWeekday(trip) === 1 ? trip : addDays(trip, 8 - isoWeekday(trip)));
 
 /**
- * План на закупи: { menu, requests } або null — тоді Список працює як раніше (звичні дні й споживання).
+ * План на закупи: { menu, requests, counted, dishes } або null — тоді Список працює як раніше (звичні дні й споживання).
  * Беремо лише тиждень, на який купуємо в найближчий день закупів, і лише якщо для нього підтверджено план
  * і Піч порахувала закупи (buyRequests). План, збережений до Печі 0.10, закупів не має — його пропускаємо.
  * menu — як menuUseOf (inRecipes, inMenu, dishesWithDay); requests — Map productId → { qty, need, since, ids }.
+ * products — товари Комори: вага штуки й іконка для розрахунку порцій.
+ * dishes — страви плану від сьогодні до кінця тижня закупів: [{ date, recipeId, uses }] (див. dishesOf).
  * Запит, після якого товар уже купили (подія bought з дати запиту), не рахується.
  */
-export function weekPlanUse(planUse, today, trip, events = []) {
+export function weekPlanUse(planUse, today, trip, events = [], products = []) {
   if (!planUse?.plan?.length) return null;
   const week = shopWeekOf(trip);
   if (!(planUse.requestWeeks || []).includes(week)) return null;
@@ -80,22 +87,40 @@ export function weekPlanUse(planUse, today, trip, events = []) {
     const need = r.need === null || r.need === undefined ? null : (cur ? (cur.need ?? 0) : 0) + r.need;
     requests.set(r.productId, { qty: (cur?.qty || 0) + r.qty, need, since, ids: [...(cur?.ids || []), r.id || `${r.forWeek}/${r.productId}`] });
   }
-  return { menu: { inRecipes: planUse.inRecipes, inMenu: [...inMenu], dishesWithDay: planned.length }, requests, counted };
+  return { menu: { inRecipes: planUse.inRecipes, inMenu: [...inMenu], dishesWithDay: planned.length }, requests, counted, dishes: dishesOf(planUse, today, end, products) };
 }
 
 /**
- * Марка з упаковкою, що найкраще підходить під кількість need (одиниці товару): найменший залишок,
- * при рівності — менше упаковок. → { size, packs, name, code } (name/code — null для звичайної упаковки).
+ * Страви плану від from до to: uses — точні грами товарів за порцією страви. Рахує ядро, те саме, що й Піч.
+ * Лише майбутні страви: приготоване списується з журналу Печі (cooklog) тими грамами, які в ньому записано.
+ * null — знімок плану без інгредієнтів (до Комори 0.36): до наступної синхронізації.
  */
-export function bestPack(p, need) {
+function dishesOf(planUse, from, to, products) {
+  if (!planUse.rows) return null;
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return planUse.plan.filter((x) => x.date >= from && x.date <= to).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .map((x) => ({ date: x.date, recipeId: x.recipeId, uses: Object.fromEntries(dishUses(planUse.rows[x.recipeId], x.portion || 1, byId)) }));
+}
+
+/** Розміри упаковок товару: звичайна й з етикеток марок → [{ size, name, code }]. */
+export function packOptions(p) {
   const options = [{ size: p.packSize, name: null, code: null }];
   for (const [code, l] of Object.entries(labelMap(p))) {
     const size = num(l.packSize);
     if (size > 0 && !options.some((o) => o.size === size)) options.push({ size, name: str(l.name) || null, code });
   }
+  return options;
+}
+
+/**
+ * Марка з упаковкою, що найкраще підходить під кількість need (одиниці товару): найменший залишок,
+ * при рівності — менше упаковок. → { size, packs, name, code } (name/code — null для звичайної упаковки).
+ * packsOf(size) — скільки упаковок такого розміру треба; типово — need, поділене на розмір.
+ */
+export function bestPack(p, need, packsOf = (size) => Math.max(1, Math.ceil(need / size - 1e-9))) {
   let best = null;
-  for (const o of options) {
-    const packs = Math.max(1, Math.ceil(need / o.size - 1e-9));
+  for (const o of packOptions(p)) {
+    const packs = packsOf(o.size);
     const left = packs * o.size - need;
     if (!best || left < best.left - 1e-9 || (Math.abs(left - best.left) < 1e-9 && packs < best.packs)) best = { ...o, packs, left };
   }

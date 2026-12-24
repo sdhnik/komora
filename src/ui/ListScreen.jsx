@@ -152,7 +152,7 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
     if (packsFor[id]) return packsFor[id];
     if (x.plan) { // під план: рівно скільки бракує на страви, цілими упаковками вибраного розміру
       const size = sizeFor[id] ?? x.plan.pack.size;
-      return x.product.packType === 'weight' ? 1 : Math.max(1, Math.ceil(x.need / size - 1e-9));
+      return x.product.packType === 'weight' ? 1 : x.plan.sizes?.[size] ?? Math.max(1, Math.ceil(x.need / size - 1e-9));
     }
     const size = sizeFor[id];
     if (!size || size === x.product.packSize || x.need === null) return x.packs;

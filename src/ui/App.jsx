@@ -169,8 +169,8 @@ export function App() {
 
   const usage = useMemo(() => data && cookUsage(data.cooklog, data.products, data.freezer), [data]);
   // План тижня з Печі: якщо підтверджено, меню й кількості беруться з нього.
-  const planNow = useMemo(() => data && weekPlanUse(data.planUse, today, nextShoppingDay(today, data.settings.shoppingDay), data.events), [data, today]);
-  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage, planNow?.menu ?? data.menuUse, planNow?.requests ?? null, planNow?.counted ?? null), [data, today, usage, planNow]);
+  const planNow = useMemo(() => data && weekPlanUse(data.planUse, today, nextShoppingDay(today, data.settings.shoppingDay), data.events, data.products), [data, today]);
+  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage, planNow?.menu ?? data.menuUse, planNow?.requests ?? null, planNow?.counted ?? null, planNow?.dishes ?? null), [data, today, usage, planNow]);
 
   // Що куплено в цей похід: з суботи перед днем покупок, а посеред тижня — за сьогодні.
   const session = useMemo(() => {
