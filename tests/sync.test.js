@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHospoda, setToken } from 'hospoda-core';
 import { KOMORA_TABS } from '../src/hospoda.js';
-import { loadAll, saveProduct, addEvent, pendingCount, _reset, deleteProduct } from '../src/db.js';
+import { loadAll, saveProduct, addEvent, pendingCount, undoEvent, _reset, deleteProduct } from '../src/db.js';
 import { syncNow } from '../src/sync.js';
+import { boughtValue, replay } from '../src/core/model.js';
 import { migrate, fetchLegacy } from '../src/migrate.js';
 import { fakeGoogle } from './fakeGoogle.js';
 
@@ -57,6 +58,23 @@ describe('синхронізація з «Господою»', () => {
     const again = await syncNow(h);
     expect(again.pulledEvents).toBe(0);
     expect(g.table(sheet, 'events')).toHaveLength(2);
+  });
+
+  it('розмір пачки в покупці: одна подія після повторної синхронізації, зміна картки й скасування', async () => {
+    const p = await saveProduct({ name: 'Йогурт', packType: 'package', packSize: 1000, unit: 'g', daysPerPack: 7, storage: 'fridge' });
+    const buy = await addEvent(p.id, 'bought', boughtValue(1, undefined, p), '2026-11-29');
+    await syncNow(h); await syncNow(h);
+    const bought = () => g.table(sheet, 'events').filter((e) => e.type === 'bought').map((e) => e.value);
+    expect(bought()).toEqual(['1@1000']);
+    await saveProduct({ ...p, packSize: 500 });
+    await syncNow(h);
+    const stock = async () => { const d = await loadAll(); return replay(d.products[0], d.events, '2026-11-29').stock; };
+    expect(await stock()).toBe(1000);
+    await undoEvent(buy);
+    await syncNow(h); await syncNow(h);
+    expect(bought()).toEqual(['1@1000']);
+    expect(g.table(sheet, 'events').filter((e) => e.type === 'undone')).toHaveLength(1);
+    expect(await stock()).toBeNull();
   });
 
   it('видалення доходить до таблиці', async () => {

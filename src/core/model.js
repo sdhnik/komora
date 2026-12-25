@@ -4,7 +4,8 @@
 
 import { PERISHABLE_DAYS, replay as coreReplay } from 'hospoda-core/stock';
 import { OVERDUE_DAYS } from './constants.js';
-import { daysBetween, nextShoppingDay, addDays, isoWeekday } from './dates.js';
+import { daysBetween, addDays, isoWeekday } from './dates.js';
+import { shopTrip } from './shop.js';
 import { bestPack, shopWeekOf } from './plan.js';
 import { usesOf, lackOf, packsFor } from './planStock.js';
 import { menuFilter } from './menu.js';
@@ -16,7 +17,11 @@ export { NEVER, initialRate, parseBought, bucketOf, activeEvents } from 'hospoda
 /** Стан товару на дату today: завжди з термінами придатності й обліком упаковок (див. replay ядра). */
 export const replay = (product, events, today, cook = null, mode = null) => coreReplay(product, events, today, cook, mode, { packs: true });
 
-export const boughtValue = (packs, size, product) => (size && size !== product.packSize ? `${packs}@${size}` : packs);
+/**
+ * Значення покупки «кількість@розмір упаковки». Розмір пишемо завжди, навіть коли він як у картці: інакше після зміни
+ * картки (інша пачка чи марка) стара покупка стала б іншою кількістю. Записи без розміру (до 0.37) — за карткою.
+ */
+export const boughtValue = (packs, size, product) => `${packs}@${size > 0 ? size : product.packSize || 1}`;
 
 /** На вагу: потреба плану вгору до 50 г (0,05 кг / л), а не до цілого кілограма. */
 export const weighed = (need, unit) => {
@@ -24,10 +29,10 @@ export const weighed = (need, unit) => {
   return Math.max(step, Math.round(Math.ceil(need / step - 1e-9) * step * 1000) / 1000);
 };
 
-/** Горизонт: днів до найближчого дня покупок + 7 + запас. */
+/** Горизонт: днів до закупів, наступних після найближчих (звичайно ще 7), + запас. */
 export function horizon(today, settings) {
-  const trip = nextShoppingDay(today, settings.shoppingDay);
-  return { trip, H: daysBetween(today, trip) + 7 + settings.bufferDays };
+  const { trip, next } = shopTrip(today, settings);
+  return { trip, H: daysBetween(today, next) + settings.bufferDays };
 }
 
 /** Прогноз для одного товару. */
@@ -51,10 +56,13 @@ export function forecast(product, state, settings, today) {
 
   const checkedToday = state.lastCheck === today;
   let checkReason = null;
+  // Готували із залишку на кілька упаковок і відтоді не перевіряли: скільки з них відкрито, невідомо.
+  const cooked = state.history.reduce((m, e) => (e.type === 'cooked' && e.date > m ? e.date : m), '');
   if (!checkedToday) {
     if (S === null) checkReason = 'unknown';
     else if (state.status === 'learning' && days < H + 7) checkReason = 'learning';
     else if (state.status === 'known' && state.zeroAt && daysBetween(state.zeroAt, today) > OVERDUE_DAYS) checkReason = 'overdue';
+    else if (state.packs?.unsure > 0 && cooked >= (state.lastCheck ?? '')) checkReason = 'unsure';
   }
 
   const need = S === null ? null : Math.max(0, r * H - S);

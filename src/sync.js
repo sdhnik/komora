@@ -2,12 +2,13 @@
 // Телефон — робоча копія. Спершу локальна черга змін переходить у чергу ядра й відправляється,
 // потім забираємо з таблиці товари, події й журнал готування Печі.
 
-import { assertWritable, readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents, loadProducts, resendFields } from './db.js';
+import { assertWritable, readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents, loadProducts, resendFields, loadAll, mergeShop, saveShopRow } from './db.js';
 import { parseCooklog } from './core/cooklog.js';
 import { recipeUseOf, normCode } from './core/nutrition.js';
 import { menuUseOf, unlinkedOf } from './core/menu.js';
 import { planUseOf } from './core/plan.js';
 import { AuthNeeded } from 'hospoda-core';
+import { shopSettings, shopDayRow, SEED_AT } from 'hospoda-core/shopping';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
 const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k] ?? '']));
@@ -85,7 +86,7 @@ export async function repairLabels(remote) {
   return n;
 }
 
-const LOCAL_KINDS = ['event', 'product', 'request'];
+const LOCAL_KINDS = ['event', 'product', 'request', 'setting'];
 
 // Контракт версій локальної черги Комори (PK-04). Поле v — формат запису:
 //  - немає v (усі записи до 0.31.0) або v = 1 — поточний формат, передається як раніше;
@@ -148,6 +149,8 @@ export async function handOver(h) {
       // «Не було в магазині» / «Повернути»: лише статус запиту плану Печі. Решту рядка й updatedAt пише Піч,
       // а статус наявного рядка — тільки Комора: так позначка й перерахунок закупів у Печі не перезаписують одне одного.
       else if (o.kind === 'request') await h.patch('buyRequests', { id: o.data.id }, { status: o.data.status });
+      // Дата закупів: у черзі ядра перемагає пізніша зміна (updatedAt), хоч який пристрій відправить її останнім.
+      else if (o.kind === 'setting') await h.upsert('settings', o.data);
       done.push(o.seq);
     }
   } finally {
@@ -171,7 +174,7 @@ export async function syncNow(h) {
   await h.sync();
 
   // 2. Забрати все з таблиці (злиття за id, тож повтор нічого не дублює).
-  const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes', 'mealPlan', 'buyRequests', 'freezer']);
+  const res = await h.read(['products', 'events', 'cooklog', 'ingredients', 'recipes', 'mealPlan', 'buyRequests', 'freezer', 'settings']);
   const events = (res.events || []).filter((r) => r.id).map(parseEvent);
   let products = (res.products || []).filter((r) => r.id).map(parseProduct);
   // Разово: етикетки, які є лише тут, а в таблиці порожні (їх стерла стара копія з іншого пристрою), —
@@ -186,6 +189,17 @@ export async function syncNow(h) {
     }
   }
   const merged = await mergeRemote(events, products);
+
+  // Спільна дата закупів. Звичного дня в таблиці ще немає — записуємо той, що на цьому телефоні. Спершу читаємо,
+  // а час запису найстаріший (SEED_AT), тож дня, обраного на іншому пристрої, він не перекриє.
+  const shop = shopSettings(await mergeShop(res.settings || []));
+  // «Складати меню автоматично» (перемикач у Печі): Список каже, чи чекати на меню, чи складати його на планшеті.
+  if (res.settings) await setMeta('autoMenu', String(res.settings.find((r) => String(r.id) === 'generatorMode')?.value ?? '') === 'auto');
+  if (!shop.known && !(await localQueueState()).held) {
+    await saveShopRow(shopDayRow((await loadAll()).settings.shoppingDay, SEED_AT));
+    await handOver(h);
+    await h.sync();
+  }
 
   // Скільки рецептів Печі використовують товар: «Етикетки» спершу показують ці товари.
   if (res.ingredients) await setMeta('recipeUse', recipeUseOf(res.ingredients));

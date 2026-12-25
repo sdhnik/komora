@@ -23,7 +23,7 @@ describe('упаковки в картці товару', () => {
     expect(packRows(st)).toEqual({
       opened: [{ u: 900, since: '2026-12-20', until: '2026-12-26', exact: true }],
       sealed: [{ u: 1000, packs: 1, size: 1000, until: '2027-01-01' }, { u: 500, packs: 1, size: 500, until: '2027-01-03' }],
-      unknown: 0,
+      unknown: 0, unsure: 0,
     });
     expect(st.stock).toBe(2400);
   });
@@ -32,7 +32,7 @@ describe('упаковки в картці товару', () => {
   });
   it('дата відкриття невідома: її не вигадано, термін після відкриття не діє', () => {
     const st = (day) => stateOf(yogurt, [ev('y', '12', 'bought', '1'), ev('y', '13', 'checked', 'week')], day);
-    expect(packRows(st('13'))).toEqual({ opened: [], sealed: [], unknown: st('13').stock });
+    expect(packRows(st('13'))).toEqual({ opened: [], sealed: [], unknown: st('13').stock, unsure: 0 });
     // 7 днів після відкриття минуло б 19-го, але коли пачку відкрили, невідомо: лишається до терміну від покупки
     expect(st('20').stock).toBe(st('13').stock);
     expect(st('26').stock).toBeGreaterThan(0);

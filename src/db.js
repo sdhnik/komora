@@ -1,5 +1,7 @@
 // Локальне сховище: IndexedDB. Це робоча копія даних; Google Sheets лише синхронізується з нею.
 
+import { shopSettings } from 'hospoda-core/shopping';
+import { mergeShopRows } from './core/shop.js';
 import { openDbSafe, UpdateRequired } from 'hospoda-core';
 import { DEFAULT_SETTINGS } from './core/constants.js';
 import { todayISO } from './core/dates.js';
@@ -108,7 +110,7 @@ export async function loadProducts() {
 
 export async function loadAll() {
   const db = await openKomora();
-  const [products, events, settings, cooklog, recipeUse, menuUse, recipeUnlinked, planUse, recipeNames, freezer] = await Promise.all([
+  const [products, events, settings, cooklog, recipeUse, menuUse, recipeUnlinked, planUse, recipeNames, freezer, shopRows, autoMenu] = await Promise.all([
     db.getAll('products'),
     db.getAll('events'),
     db.get('meta', 'settings'),
@@ -119,10 +121,14 @@ export async function loadAll() {
     db.get('meta', 'planUse'),
     db.get('meta', 'recipeNames'),
     db.get('meta', 'freezer'),
+    db.get('meta', 'shopRows'),
+    db.get('meta', 'autoMenu'),
   ]);
   const live = products.filter((p) => !p.deleted);
   events.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-  return { products: live, events, settings: { ...DEFAULT_SETTINGS, ...settings }, cooklog: cooklog || [], recipeUse: recipeUse || {}, menuUse: menuUse || null, recipeUnlinked: recipeUnlinked || [], planUse: planUse || null, recipeNames: recipeNames || {}, freezer: freezer || [] };
+  const own = { ...DEFAULT_SETTINGS, ...settings };
+  // shop — спільна дата закупів (settings таблиці); shoppingDay цього телефона діє, поки спільного дня немає
+  return { products: live, events, settings: own, shop: shopSettings(shopRows || [], own.shoppingDay), cooklog: cooklog || [], recipeUse: recipeUse || {}, menuUse: menuUse || null, recipeUnlinked: recipeUnlinked || [], planUse: planUse || null, recipeNames: recipeNames || {}, freezer: freezer || [], autoMenu: !!autoMenu };
 }
 
 /** Записує подію і ставить її в чергу на синхронізацію. Повертає подію. */
@@ -350,6 +356,29 @@ export async function saveSettings(settings) {
   await db.put('meta', settings, 'settings');
 }
 
+/**
+ * Зміна спільної дати закупів: рядок settings (звичний день або дата тижня) одразу тут і в чергу до таблиці.
+ * Пізніша зміна цього ж рядка замінює попередню.
+ */
+export async function saveShopRow(row) {
+  const db = await writable();
+  const tx = db.transaction(['meta', 'outbox'], 'readwrite');
+  const meta = tx.objectStore('meta');
+  await meta.put(mergeShopRows((await meta.get('shopRows')) || [], [row]), 'shopRows');
+  await tx.objectStore('outbox').add({ kind: 'setting', data: row });
+  await tx.done;
+}
+
+/** Рядки settings з таблиці: з кожної пари лишається пізніша зміна, тож ще не відправлена звідси не губиться. */
+export async function mergeShop(rows) {
+  const db = await writable();
+  const tx = db.transaction('meta', 'readwrite');
+  const next = mergeShopRows((await tx.store.get('shopRows')) || [], rows);
+  await tx.store.put(next, 'shopRows');
+  await tx.done;
+  return next;
+}
+
 export async function pendingCount() {
   const db = await openKomora();
   return db.count('outbox');
@@ -372,6 +401,7 @@ export async function importBackup(data) {
   await tx.objectStore('events').clear();
   await tx.objectStore('outbox').clear(); // стара черга не повинна піти в таблицю
   await tx.objectStore('meta').delete('syncState');
+  await tx.objectStore('meta').delete('shopRows'); // невідправлені зміни дати закупів зникли разом із чергою
   for (const p of data.products) await tx.objectStore('products').put(p);
   for (const e of data.events) await tx.objectStore('events').put(e);
   // вхід у Google і таблиця живуть у ядрі й не залежать від копії

@@ -53,11 +53,11 @@ export function SettingsScreen({ data, pending, sync, account, act, back, open }
       <div class="card set-card">
         <div>
           <b>День покупок</b>
-          <small>Якщо магазин зачинено, ідіть напередодні: список той самий</small>
+          <small>Звичний день, спільний із Піччю. Разово змінити дату можна в Списку</small>
         </div>
         <div class="days7">
           {DAYS.map(([n, short, full]) => (
-            <button key={n} class={s.shoppingDay === n ? 'on' : ''} aria-pressed={s.shoppingDay === n} aria-label={full} onClick={() => act.saveSettings({ shoppingDay: n })}>{short}</button>
+            <button key={n} class={data.shop.day === n ? 'on' : ''} aria-pressed={data.shop.day === n} aria-label={full} onClick={() => act.setShopDay(n)}>{short}</button>
           ))}
         </div>
         <div class="set-row">

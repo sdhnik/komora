@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { komoraStorage, onKomoraStorage, migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta, setMeta, setRequestStatus } from '../db.js';
+import { komoraStorage, onKomoraStorage, migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, saveShopRow, enqueueAll, getMeta, setMeta, setRequestStatus } from '../db.js';
 import { syncNow, localQueueState } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
 import { onStorageEvent } from 'hospoda-core';
@@ -9,8 +9,11 @@ import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS, HO
 import { legacyMatch } from '../core/icons-legacy.js';
 import { buildWeek, replay, forecast, boughtValue, cookOf } from '../core/model.js';
 import { cookUsage, deductMode } from '../core/cooklog.js';
-import { todayISO, addDays, nextShoppingDay } from '../core/dates.js';
-import { weekPlanUse } from '../core/plan.js';
+import { todayISO, addDays } from '../core/dates.js';
+import { shopTrip } from '../core/shop.js';
+import { shopDateRow, shopDayRow } from 'hospoda-core/shopping';
+import { weekPlanUse, menuWait, WAIT_SYNC_MIN } from '../core/plan.js';
+import { dateRisks } from '../core/dateRisks.js';
 import { TabBar, Toast, Notice } from './components.jsx';
 import { ListScreen } from './ListScreen.jsx';
 import { CheckScreen } from './CheckScreen.jsx';
@@ -103,7 +106,8 @@ export function App() {
       const held = r?.held || 0;
       const heldMsg = held ? heldText(held, r.heldReason) : null;
       setSync({ status: held ? 'held' : 'ok', error: heldMsg, lastSync: meta?.lastSync ?? null, eventsTotal: r?.eventsTotal ?? null });
-      if (r && (r.pulledEvents || r.pulledProducts || r.pulledCooklog)) await reload();
+      // Меню, закупи чи дата могли змінитися й без нових подій, тож екран оновлюється після кожної синхронізації.
+      if (r) await reload();
       else await refreshPending();
       if (manual) showToast(heldMsg || 'Синхронізовано');
     } catch (err) {
@@ -167,12 +171,28 @@ export function App() {
     return () => clearTimeout(t);
   }, [pending, account.sheetId, account.signedIn]);
 
+  // Закупи сьогодні, а меню ще немає: доки Комора відкрита, раз на кілька хвилин перевіряємо, чи воно з'явилося.
+  const waiting = !!data && menuWait(data, today)?.state === 'today';
+  useEffect(() => {
+    if (!waiting || !account.sheetId) return;
+    const t = setInterval(() => document.visibilityState === 'visible' && runSync(), WAIT_SYNC_MIN * 60000);
+    return () => clearInterval(t);
+  }, [waiting, account.sheetId]);
+
+  const settings = useMemo(() => data && { ...data.settings, shop: data.shop }, [data]);
   const usage = useMemo(() => data && cookUsage(data.cooklog, data.products, data.freezer), [data]);
   // План тижня з Печі: якщо підтверджено, меню й кількості беруться з нього.
-  const planNow = useMemo(() => data && weekPlanUse(data.planUse, today, nextShoppingDay(today, data.settings.shoppingDay), data.events, data.products), [data, today]);
-  const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today, usage, planNow?.menu ?? data.menuUse, planNow?.requests ?? null, planNow?.counted ?? null, planNow?.dishes ?? null), [data, today, usage, planNow]);
+  const planNow = useMemo(() => data && weekPlanUse(data.planUse, today, shopTrip(today, settings).trip, data.events, data.products), [data, today]);
+  const week = useMemo(() => data && buildWeek(data.products, data.events, settings, today, usage, planNow?.menu ?? data.menuUse, planNow?.requests ?? null, planNow?.counted ?? null, planNow?.dishes ?? null), [data, today, usage, planNow]);
 
-  // Що куплено в цей похід: з суботи перед днем покупок, а посеред тижня — за сьогодні.
+  // Чого з цих закупів не вистачить до страви через термін: видно, щойно змінили дату, з будь-якого пристрою.
+  const risks = useMemo(() => {
+    if (!data || !planNow?.dishes) return [];
+    const { trip, next, usual } = shopTrip(today, settings);
+    return dateRisks({ dishes: planNow.dishes, products: data.products, events: data.events, usage, trip, next, usual });
+  }, [data, today, usage, planNow]);
+
+  // Що куплено в цей похід: з дня перед закупами, а посеред тижня — за сьогодні.
   const session = useMemo(() => {
     if (!week) return [];
     const eve = addDays(week.trip, -1);
@@ -267,6 +287,16 @@ export function App() {
     },
     saveSettings: async (patch) => {
       await saveSettings({ ...data.settings, ...patch });
+      await reload();
+    },
+    // Дата закупів: звичний день і разова зміна тижня. Меню й покупок це не чіпає, лише коли й на що купуємо.
+    setShopDay: async (day) => {
+      await saveSettings({ ...data.settings, shoppingDay: day });
+      await saveShopRow(shopDayRow(day));
+      await reload();
+    },
+    setShopDate: async (week, date) => {
+      await saveShopRow(shopDateRow(week, date, data.shop));
       await reload();
     },
     backup: async () => {
@@ -426,7 +456,7 @@ export function App() {
     const p = data.products.find((x) => x.id === id);
     if (!p) return null;
     const state = replay(p, data.events, today, cookOf(usage, id), deductMode(p, (planNow?.menu ?? data.menuUse)?.inRecipes));
-    return { product: p, state, ...forecast(p, state, data.settings, today) };
+    return { product: p, state, ...forecast(p, state, settings, today) };
   };
 
   const common = { week, data, today, pending, sync, account, act, open, back, replace };
@@ -450,7 +480,7 @@ export function App() {
   else if (route.screen === 'label') screen = <LabelScreen {...common} key={`${route.id}-${route.code ?? ''}`} item={itemFor(route.id)} code={route.code} />;
   else if (route.screen === 'scan') screen = <ScanScreen {...common} key={`${route.mode}-${route.targetId ?? ''}`} mode={route.mode} targetId={route.targetId} refresh={route.refresh} />;
   else if (route.tab === 'stock') screen = <StockScreen {...common} />;
-  else screen = <ListScreen {...common} session={session} />;
+  else screen = <ListScreen {...common} session={session} risks={risks} />;
 
   const tabs = !route.screen;
   return (

@@ -27,9 +27,3 @@ export const isoWeekday = (iso) => {
   const wd = new Date(toDays(iso) * DAY).getUTCDay();
   return wd === 0 ? 7 : wd;
 };
-
-/** Найближчий день покупок, сьогодні включно (у суботу — завтрашня неділя). */
-export const nextShoppingDay = (today, shoppingDay) => {
-  const diff = (shoppingDay - isoWeekday(today) + 7) % 7;
-  return addDays(today, diff);
-};

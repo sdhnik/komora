@@ -5,7 +5,7 @@ import { addDays } from './dates.js';
 
 /**
  * Запис історії «зіпсувалось» (див. replay ядра) → причина:
- *   { why: 'opened', date, days, exact } — минув термін після відкриття (exact: false — відкрито не пізніше date);
+ *   { why: 'opened', date, days, exact } — минув термін після відкриття (exact: false — відкрито не пізніше date, тож це оцінка);
  *   { why: 'thawed', date, days }        — розморожене date, далі живе days днів;
  *   { why: 'bought', date, days }        — минув термін від покупки date;
  *   { why: 'term' }                      — термін минув, а від якої покупки, з журналу вже не видно.
@@ -24,7 +24,7 @@ export function spoilReason(e, p, history = []) {
 }
 
 /**
- * Упаковки товару для картки: { opened: [{ u, since, until, exact }], sealed: [{ u, packs, size, until }], unknown }.
+ * Упаковки товару для картки: { opened: [{ u, since, until, exact }], sealed: [{ u, packs, size, until }], unknown, unsure }.
  * Закриті з однаковим розміром і терміном — одним рядком. null — упаковки не ведуться або показати нічого.
  */
 export function packRows(state) {
@@ -36,5 +36,5 @@ export function packRows(state) {
     const same = sealed.find((s) => s.size === l.size && s.until === until);
     if (same) { same.u += l.u; same.packs += 1; } else sealed.push({ u: l.u, packs: 1, size: l.size, until });
   }
-  return { opened: x.opened, sealed, unknown: x.unknown };
+  return { opened: x.opened, sealed, unknown: x.unknown, unsure: x.unsure };
 }

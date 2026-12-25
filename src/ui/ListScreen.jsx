@@ -5,9 +5,12 @@ import { Head, Ico, SyncButton, Tile, Stepper, useKeptScroll } from './component
 import { foreignLine } from '../core/translate.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, plural, sizeEditable, buyDaysLabel, dayNum, numDate } from './format.js';
 import { buyDaysOf } from '../core/model.js';
-import { shopWeekOf } from '../core/plan.js';
-import { addDays, isoWeekday } from '../core/dates.js';
+import { menuWait } from '../core/plan.js';
+import { shopTrip } from '../core/shop.js';
+import { addDays, daysBetween } from '../core/dates.js';
 import { SizeSheet } from './SizeSheet.jsx';
+import { ShopDateSheet } from './ShopDateSheet.jsx';
+import { DateRisks } from './DateRisks.jsx';
 import { groupByAisle } from '../core/aisles.js';
 
 function useLongPress(onLong, ms = 500) {
@@ -141,7 +144,14 @@ function FinishSheet({ items, onClose, onDone }) {
   );
 }
 
-export function ListScreen({ week, data, pending, sync, account, session, act, open }) {
+// Точного часу не обіцяємо: GitHub запускає складання із затримкою, інколи на години.
+const WAIT_TEXT = {
+  today: 'Меню складеться саме, інколи із затримкою в кілька годин. Список з’явиться тут сам, Піч відкривати не треба.',
+  auto: 'Меню складеться саме за день до закупів, після 9:00, найпізніше в суботу. Тоді з’явиться й Список.',
+  manual: 'Автоматичне складання вимкнено. Складіть меню в Печі, і Список з’явиться.',
+};
+
+export function ListScreen({ week, data, pending, sync, account, session, risks = [], act, open }) {
   const scroller = useKeptScroll('list');
   const [packsFor, setPacksFor] = useState({});
   const [sizeFor, setSizeFor] = useState({});
@@ -160,16 +170,22 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
     if (x.product.shelfLifeDays) n = Math.min(n, Math.max(1, Math.floor((x.state.rate * x.product.shelfLifeDays) / size)));
     return n;
   };
+  const [dating, setDating] = useState(false);
   const [showBought, setShowBought] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [showOff, setShowOff] = useState(false);
   const boughtIds = new Set(session.map((x) => x.product.id));
-  // «Перевір у шафі» — лише в суботу й неділю, перед закупами (10 грудня): посеред тижня з нього толку немає.
-  const check = [6, 7].includes(isoWeekday(week.today)) ? week.check : [];
+  // «Перевір у шафі» — лише в день закупів і напередодні (10 грудня): посеред тижня з нього толку немає.
+  const check = daysBetween(week.today, week.trip) <= 1 ? week.check : [];
   const planWeek = week.planWeek ?? null; // тиждень плану Печі, під який купуємо (null — без плану)
   // Комора бачить рецепти Печі, а меню на тиждень закупів ще не складено: Список порожній (10 грудня),
   // лишаються тільки «купую й одразу з'їдаю» на сьогодні. Без Печі (приклади) — як раніше.
-  const waitWeek = !planWeek && data.planUse ? shopWeekOf(week.trip) : null;
+  const trip = shopTrip(week.today, { ...data.settings, shop: data.shop });
+  // Закупи перенесли, і щось не доживе до страви: звичну дату можна повернути, доки вона не минула.
+  const back = trip.usual;
+  const canReturn = trip.changed && trip.usual >= week.today;
+  const wait = planWeek ? null : menuWait(data, week.today);
+  const waitWeek = wait?.week ?? null;
   const list = week.list.filter((x) => !boughtIds.has(x.product.id) && (!waitWeek || x.eat));
   // Позиції плану, які ще не куплено: «Завершити закупи» питає, чого не було в магазині.
   const planLeft = list.filter((x) => x.plan?.ids?.length);
@@ -215,11 +231,14 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       {!empty && (
         <div class="section-title">
           <h2>{planWeek || waitWeek ? `Купити на ${weekRange(planWeek || waitWeek)}` : 'Купити цього тижня'}</h2>
-          <span>закупи: {numDate(week.trip)}</span>
+          <button class="date-btn" aria-label={`Закупи ${numDate(week.trip)}. Змінити дату`} onClick={() => setDating(true)}>
+            закупи: <b>{numDate(week.trip)}</b>
+          </button>
         </div>
       )}
 
       <div class="scroll" ref={scroller}>
+      {risks.length > 0 && <DateRisks risks={risks} names={data.recipeNames} trip={week.trip} back={canReturn ? back : null} onReturn={() => act.setShopDate(trip.week, null)} />}
       {groupByAisle(list, data.settings.aisleOrder).map((g) => (
         <section class="aisle" key={g.id} aria-label={g.name}>
           <h3 class="aisle-title"><span>{g.name}</span><small>{g.items.length}</small></h3>
@@ -247,12 +266,15 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
       )}
       {!empty && waitWeek && (
         <div class="card empty">
-          <b>Меню на {weekRange(waitWeek)} ще не складено</b>
-          <div style={{ marginTop: '8px' }}>Список з’явиться, коли Піч складе меню на цей тиждень: сама в суботу о 9:00 або на планшеті.</div>
+          <b>{wait.state === 'today' ? 'Закупи сьогодні, чекаємо на меню' : `Меню на ${weekRange(waitWeek)} ще не складено`}</b>
+          <div style={{ marginTop: '8px' }}>{WAIT_TEXT[wait.state]}</div>
+          {wait.state === 'today' && account.sheetId && (
+            <div style={{ marginTop: '14px' }}><button class="btn" disabled={sync.status === 'syncing'} onClick={() => act.syncNow()}>{sync.status === 'syncing' ? 'Перевіряю…' : 'Перевірити зараз'}</button></div>
+          )}
         </div>
       )}
       {!empty && !waitWeek && list.length === 0 && (
-        <div class="card empty">{session.length ? 'Усе куплено. До наступної неділі!' : check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
+        <div class="card empty">{session.length ? 'Усе куплено. До наступних закупів!' : check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
       )}
 
       {planLeft.length > 0 && (
@@ -317,6 +339,9 @@ export function ListScreen({ week, data, pending, sync, account, session, act, o
           onClose={() => setFinishing(false)}
           onDone={async (ids) => { setFinishing(false); await act.requestStatus(ids, 'missing'); }}
         />
+      )}
+      {dating && (
+        <ShopDateSheet today={week.today} settings={{ ...data.settings, shop: data.shop }} onPick={act.setShopDate} onClose={() => setDating(false)} />
       )}
       {sizing && (
         <SizeSheet

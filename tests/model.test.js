@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { replay, forecast, buildWeek, horizon, initialRate, bucketOf } from '../src/core/model.js';
-import { nextShoppingDay, isoWeekday, addDays } from '../src/core/dates.js';
+import { isoWeekday, addDays } from '../src/core/dates.js';
+import { shopTrip } from '../src/core/shop.js';
 import { DEFAULT_SETTINGS } from '../src/core/constants.js';
 
 const settings = { ...DEFAULT_SETTINGS }; // неділя, запас 1 день
@@ -17,9 +18,9 @@ describe('дати', () => {
     expect(isoWeekday('2026-11-30')).toBe(1);
   });
   it('найближча неділя: сьогодні в неділю, завтра в суботу', () => {
-    expect(nextShoppingDay('2026-11-29', 7)).toBe('2026-11-29');
-    expect(nextShoppingDay('2026-11-28', 7)).toBe('2026-11-29');
-    expect(nextShoppingDay('2026-11-24', 7)).toBe('2026-11-29');
+    expect(shopTrip('2026-11-29', { shoppingDay: 7 }).trip).toBe('2026-11-29');
+    expect(shopTrip('2026-11-28', { shoppingDay: 7 }).trip).toBe('2026-11-29');
+    expect(shopTrip('2026-11-24', { shoppingDay: 7 }).trip).toBe('2026-11-29');
   });
 });
 
@@ -214,8 +215,10 @@ describe('словник', () => {
 import { parseBought, boughtValue } from '../src/core/model.js';
 describe('розмір упаковки при покупці', () => {
   const pasta = { id: 'p', packType: 'pack', packSize: 500, unit: 'g', daysPerPack: 10, storage: 'cupboard' };
-  it('зберігає розмір лише якщо він відрізняється', () => {
-    expect(boughtValue(2, 500, pasta)).toBe(2);
+  it('зберігає розмір завжди, навіть коли він як у картці', () => {
+    expect(boughtValue(2, 500, pasta)).toBe('2@500');
+    expect(boughtValue(2, undefined, pasta)).toBe('2@500');
+    expect(boughtValue(1, null, { packType: 'piece' })).toBe('1@1');
     expect(boughtValue(2, 700, pasta)).toBe('2@700');
     expect(parseBought('2@700', pasta)).toEqual({ packs: 2, size: 700 });
     expect(parseBought(3, pasta)).toEqual({ packs: 3, size: 500 });
@@ -223,6 +226,12 @@ describe('розмір упаковки при покупці', () => {
   it('залишок рахується з фактичного розміру', () => {
     const events = [{ id: 'a', productId: 'p', date: '2026-11-01', type: 'bought', value: '1@700' }];
     expect(replay(pasta, events, '2026-11-01').stock).toBe(700);
+  });
+  it('інша пачка в картці не змінює нових покупок; старі записи без розміру — за карткою', () => {
+    const buy = (value) => [{ id: 'a', productId: 'p', date: '2026-11-01', type: 'bought', value }];
+    const now = { ...pasta, packSize: 1000 };
+    expect(replay(now, buy(boughtValue(2, 500, pasta)), '2026-11-01').stock).toBe(1000);
+    expect(replay(now, buy('2'), '2026-11-01').stock).toBe(2000);
   });
 });
 

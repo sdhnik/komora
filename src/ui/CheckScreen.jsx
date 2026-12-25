@@ -5,7 +5,7 @@ import { iconUrl } from '../core/icons.js';
 import { CHECK_OPTIONS, dayMonth, boughtLabel } from './format.js';
 
 const PLACES = [['cupboard', 'Шафа'], ['fridge', 'Холодильник'], ['freezer', 'Морозилка']];
-const REASON = { unknown: 'Залишок невідомий', learning: 'Ще вчиться', overdue: 'Давно не купували' };
+const REASON = { unknown: 'Залишок невідомий', learning: 'Ще вчиться', overdue: 'Давно не купували', unsure: 'Уточнити наявність: почато одну з кількох упаковок' };
 const RESULT = {
   none: ['у список', '#D2401F'], week: ['у список', '#D2401F'],
   twoWeeks: ['ще є', '#2E7D57'], more: ['ще є', '#2E7D57'], unknown: ['пропущено', '#6E736F'],

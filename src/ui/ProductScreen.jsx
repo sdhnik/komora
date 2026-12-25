@@ -142,12 +142,18 @@ export function ProductScreen({ item, data, today, act, back, open }) {
         {!eat && <div><span>Вистачає</span><b>{rateLabel(p, st.rate)}</b></div>}
         {!eat && stockLabel(p, st.stock) && <div><span>Удома</span><b>{stockLabel(p, st.stock)}</b></div>}
         {packs?.opened.map((l, i) => (
-          <div key={`o${i}`}><span>Відкрито</span><b class="nowrap">{l.exact ? '' : 'не пізніше '}{shortDay(l.since)}{l.until ? `, до ${shortDay(l.until)}` : ''} · {units(l.u, p)}</b></div>
+          <div key={`o${i}`}><span>Відкрито {l.exact ? '' : 'не пізніше '}{shortDay(l.since)}</span><b class="nowrap">{units(l.u, p)}{l.until ? `, до ${l.exact ? '' : '≈ '}${shortDay(l.until)}` : ''}</b></div>
         ))}
         {packs?.sealed.map((l, i) => (
           <div key={`s${i}`}><span>Закрито</span><b class="nowrap">{l.packs > 1 ? `${l.packs} × ` : ''}{units(l.packs > 1 ? l.size : l.u, p)}{l.until ? `, до ${shortDay(l.until)}` : ''}</b></div>
         ))}
-        {packs?.unknown > 1e-6 && <div><span>Дата відкриття</span><b class="nowrap">невідома · {units(packs.unknown, p)}</b></div>}
+        {packs?.unknown > 1e-6 && <div><span>Дата відкриття невідома</span><b class="nowrap">{units(packs.unknown, p)}</b></div>}
+        {packs?.unsure > 1e-6 && (
+          <button class="param-link" onClick={() => setRefine(true)}>
+            <span><span>Готували з кількох упаковок</span><b>Уточнити наявність</b></span>
+            <Ico name="chevron" size={16} color="#6E736F" width={2.2} />
+          </button>
+        )}
         <button class="param-link" onClick={() => setAisleSheet(true)}>
           <span><span>Відділ у магазині</span><b>{aisleName(aisleOf(p))}</b></span>
           <Ico name="chevron" size={16} color="#6E736F" width={2.2} />

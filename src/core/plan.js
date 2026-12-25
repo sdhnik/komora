@@ -4,16 +4,21 @@
 
 import { dishUses } from 'hospoda-core/portions';
 import { addDays, isoWeekday } from './dates.js';
+import { shopTrip } from './shop.js';
 import { labelMap } from './nutrition.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const bool = (v) => ['true', '1', 'так'].includes(str(v).toLowerCase());
 const num = (v) => { const n = Number(str(v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 
+/** Один рядок на id, пізніший за updatedAt: тиждень, записаний двічі (планшет і автоменю водночас), не подвоює закупів. */
+const lastById = (list) => [...list.reduce((m, r) => (str(m.get(str(r.id))?.updatedAt) > str(r.updatedAt) ? m : m.set(str(r.id) || r, r)), new Map()).values()];
+
 const requestOf = (r) => ({ id: str(r.id), productId: str(r.productId), qty: num(r.qty), need: str(r.need) === '' ? null : num(r.need), forWeek: str(r.forWeek), createdAt: str(r.createdAt) });
 
 /** Рядки таблиці → компактний знімок для meta 'planUse'. */
-export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequests = []) {
+export function planUseOf(recipes = [], ingredients = [], plan = [], buys = []) {
+  const mealPlan = lastById(plan); const buyRequests = lastById(buys);
   const active = new Set(recipes.filter((r) => str(r.id) && (str(r.active) === '' || bool(r.active))).map((r) => str(r.id)));
   const byRecipe = {};
   const rows = {};
@@ -43,6 +48,21 @@ export function planUseOf(recipes = [], ingredients = [], mealPlan = [], buyRequ
 
 /** Понеділок тижня, на який купуємо в день закупів trip (неділя → завтра; понеділок — той самий). */
 export const shopWeekOf = (trip) => (isoWeekday(trip) === 1 ? trip : addDays(trip, 8 - isoWeekday(trip)));
+
+/** Як часто (хвилин) відкрита Комора перевіряє, чи з'явилося меню, коли закупи вже сьогодні. */
+export const WAIT_SYNC_MIN = 5;
+
+/**
+ * Меню на тиждень закупів ще не складено: { week, state } або null (меню є або Комора без Печі).
+ * state: 'today' — закупи сьогодні, меню от-от складеться саме; 'auto' — складеться саме до закупів;
+ * 'manual' — автоматичне складання в Печі вимкнено.
+ */
+export function menuWait({ planUse, settings, shop, events, products, autoMenu }, today) {
+  if (!planUse) return null;
+  const { trip } = shopTrip(today, { ...settings, shop });
+  if (weekPlanUse(planUse, today, trip, events, products)) return null;
+  return { week: shopWeekOf(trip), state: !autoMenu ? 'manual' : trip === today ? 'today' : 'auto' };
+}
 
 /**
  * План на закупи: { menu, requests, counted, dishes } або null — тоді Список працює як раніше (звичні дні й споживання).
