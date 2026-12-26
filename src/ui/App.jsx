@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { komoraStorage, onKomoraStorage, migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, saveShopRow, enqueueAll, getMeta, setMeta, setRequestStatus } from '../db.js';
+import { komoraStorage, onKomoraStorage, migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, saveShopRow, enqueueAll, getMeta, setMeta, setRequestStatus, saveListEdit } from '../db.js';
 import { syncNow, localQueueState } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
 import { onStorageEvent, createSyncLoop } from 'hospoda-core';
@@ -12,7 +12,8 @@ import { cookUsage, deductMode } from '../core/cooklog.js';
 import { todayISO, addDays } from '../core/dates.js';
 import { shopTrip } from '../core/shop.js';
 import { shopDateRow, shopDayRow } from 'hospoda-core/shopping';
-import { weekPlanUse, menuWait, WAIT_SYNC_MIN } from '../core/plan.js';
+import { weekPlanUse, menuWait, shopWeekOf, WAIT_SYNC_MIN } from '../core/plan.js';
+import { applyListEdits, editsOf } from '../core/listEdits.js';
 import { dateRisks } from '../core/dateRisks.js';
 import { TabBar, Toast, Notice } from './components.jsx';
 import { ListScreen } from './ListScreen.jsx';
@@ -187,7 +188,11 @@ export function App() {
   const usage = useMemo(() => data && cookUsage(data.cooklog, data.products, data.freezer), [data]);
   // План тижня з Печі: якщо підтверджено, меню й кількості беруться з нього.
   const planNow = useMemo(() => data && weekPlanUse(data.planUse, today, shopTrip(today, settings).trip, data.events, data.products), [data, today]);
-  const week = useMemo(() => data && buildWeek(data.products, data.events, settings, today, usage, planNow?.menu ?? data.menuUse, planNow?.requests ?? null, planNow?.counted ?? null, planNow?.dishes ?? null), [data, today, usage, planNow]);
+  const week = useMemo(() => {
+    if (!data) return data;
+    const built = buildWeek(data.products, data.events, settings, today, usage, planNow?.menu ?? data.menuUse, planNow?.requests ?? null, planNow?.counted ?? null, planNow?.dishes ?? null);
+    return applyListEdits(built, editsOf(data.listEdits, shopWeekOf(built.trip)), data.events);
+  }, [data, today, usage, planNow]);
 
   // Чого з цих закупів не вистачить до страви через термін: видно, щойно змінили дату, з будь-якого пристрою.
   const risks = useMemo(() => {
@@ -254,6 +259,8 @@ export function App() {
     undo: async (ev) => { await undoEvent(ev); reload(); },
     // «Не було в магазині»: Піч перебудує страви без цих товарів; «Повернути» — назад у Список.
     requestStatus: async (ids, status) => { await setRequestStatus(ids, status); await reload(); },
+    // Ручна зміна Списку на цей тиждень: залишків, запитів Печі й меню не чіпає.
+    editList: async (p, patch) => { await saveListEdit(shopWeekOf(week.trip), p.id, patch); await reload(); },
     answer: async (p, value) => { await addEvent(p.id, 'checked', value); await reload(); },
     ranOut: async (p) => {
       const ev = await addEvent(p.id, 'ranOut');

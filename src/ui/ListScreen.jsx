@@ -8,6 +8,7 @@ import { buyDaysOf } from '../core/model.js';
 import { menuWait } from '../core/plan.js';
 import { shopTrip } from '../core/shop.js';
 import { addDays, daysBetween } from '../core/dates.js';
+import { ProductPicker } from './ProductPicker.jsx';
 import { SizeSheet } from './SizeSheet.jsx';
 import { ShopDateSheet } from './ShopDateSheet.jsx';
 import { DateRisks } from './DateRisks.jsx';
@@ -36,7 +37,7 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 // «14.12–20.12»: тиждень, під меню якого купується план.
 const weekRange = (mon) => `${dayNum(mon)}–${dayNum(addDays(mon, 6))}`;
 
-function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering }) {
+function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering, onRemove = null }) {
   const p = x.product;
   const [phase, setPhase] = useState(null); // null | 'check' | 'fade' | 'out'
   const [hint, setHint] = useState(false);
@@ -63,7 +64,7 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
   const [bold, grey] = packLabel(p, packs, size);
   const custom = size !== p.packSize;
   const buy = () => {
-    if (press.fired.current || phase) return;
+    if (press.fired.current || phase || onRemove) return;
     if (navigator.vibrate) navigator.vibrate(15);
     if (reduced()) { onBuy(p, packs, size); return; }
     setPhase('check');
@@ -74,14 +75,15 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
   return (
     <div class={`slot ${phase === 'out' ? 'gone' : ''} ${entering ? 'enter' : ''}`}>
       <div ref={card} class={`card item ${phase ? `buy-${phase}` : ''}`}>
-        <button class="item-hit" aria-label={`Куплено: ${p.name}`} onClick={buy} {...press.handlers} />
+        {!onRemove && <button class="item-hit" aria-label={`Куплено: ${p.name}`} onClick={buy} {...press.handlers} />}
         <Tile icon={p.icon} />
         <div class="item-main">
           <div>
             <div class="item-name"><b>{p.name}</b></div>
             <div class="days-row">
-              {x.state.status === 'learning' && !x.plan && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
-              {x.eat ? <span class="days">купую {buyDaysLabel(buyDaysOf(p))}</span>
+              {x.state.status === 'learning' && !x.plan && !x.edit?.add && <span class="badge approx" title="Приблизно: програма ще вчиться" aria-label="приблизно">≈</span>}
+              {x.edit?.add ? <span class="days plan">додано вручну</span>
+                : x.eat ? <span class="days">купую {buyDaysLabel(buyDaysOf(p))}</span>
                 : x.plan ? <span class="days plan">{x.plan.pack.name && x.plan.pack.size !== p.packSize ? `бери «${x.plan.pack.name}»` : 'для страв тижня'}</span>
                   : <span class={`days ${isUrgent(x.days) ? 'urgent' : ''}`}>{daysLabel(x.days)}</span>}
             </div>
@@ -102,9 +104,11 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
           document.body,
         )}
         <div class="item-side">
-          <button class={`circle ${phase ? 'done' : ''}`} aria-label={`Куплено: ${p.name}`} onClick={buy}>
+          {onRemove ? (
+            <button class="circle remove" aria-label={`Не купувати: ${p.name}`} onClick={onRemove}><i><Ico name="close" size={14} color="#D2401F" width={2.6} /></i></button>
+          ) : <button class={`circle ${phase ? 'done' : ''}`} aria-label={`Куплено: ${p.name}`} onClick={buy}>
             <i><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="tick" d="M5 12.5l4.5 4.5L19 7.5" /></svg></i>
-          </button>
+          </button>}
           <Stepper value={packs} onDec={() => setPacks(Math.max(1, packs - 1))} onInc={() => setPacks(packs + 1)} />
         </div>
       </div>
@@ -156,16 +160,32 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
   const [packsFor, setPacksFor] = useState({});
   const [sizeFor, setSizeFor] = useState({});
   const [sizing, setSizing] = useState(null);
+  const [editing, setEditing] = useState(false); // «Змінити»: додати чи прибрати, дотик не купує
+  const [adding, setAdding] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const sizeOf = (x) => sizeFor[x.product.id] ?? x.edit?.size ?? x.plan?.pack.size ?? x.product.packSize;
+  // Кількість видно одразу, а в базі вона переживає інший екран і перезапуск.
+  const setPacks = (x, n) => {
+    setPacksFor((m) => ({ ...m, [x.product.id]: n }));
+    act.editList(x.product, { packs: n, size: sizeOf(x) });
+  };
+  // Змінений розмір рахує кількість наново: ручна кількість була для іншої упаковки.
+  const dropPacks = (x, size) => {
+    setPacksFor(({ [x.product.id]: _, ...rest }) => rest);
+    return act.editList(x.product, { packs: null, size });
+  };
   // кількість упаковок під вибраний розмір (якщо кількість не змінювали вручну)
   const packsOf = (x) => {
     const id = x.product.id;
     if (packsFor[id]) return packsFor[id];
+    if (x.edit?.packs) return x.edit.packs;
+    if (x.edit?.add) return 1;
     if (x.plan) { // під план: рівно скільки бракує на страви, цілими упаковками вибраного розміру
-      const size = sizeFor[id] ?? x.plan.pack.size;
+      const size = sizeOf(x);
       return x.product.packType === 'weight' ? 1 : x.plan.sizes?.[size] ?? Math.max(1, Math.ceil(x.need / size - 1e-9));
     }
-    const size = sizeFor[id];
-    if (!size || size === x.product.packSize || x.need === null) return x.packs;
+    const size = sizeOf(x);
+    if ( size === x.product.packSize || x.need === null) return x.packs;
     let n = Math.max(1, Math.ceil(x.need / size - 1e-9));
     if (x.product.shelfLifeDays) n = Math.min(n, Math.max(1, Math.floor((x.state.rate * x.product.shelfLifeDays) / size)));
     return n;
@@ -186,7 +206,10 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
   const canReturn = trip.changed && trip.usual >= week.today;
   const wait = planWeek ? null : menuWait(data, week.today);
   const waitWeek = wait?.week ?? null;
-  const list = week.list.filter((x) => !boughtIds.has(x.product.id) && (!waitWeek || x.eat));
+  const list = week.list.filter((x) => (x.edit?.add || !boughtIds.has(x.product.id)) && (!waitWeek || x.eat || x.edit?.add));
+  const hidden = waitWeek ? [] : (week.hidden ?? []).filter((x) => !boughtIds.has(x.product.id));
+  const listed = new Set(list.map((x) => x.product.id));
+  const canAdd = data.products.filter((p) => !p.archived && !listed.has(p.id));
   // Позиції плану, які ще не куплено: «Завершити закупи» питає, чого не було в магазині.
   const planLeft = list.filter((x) => x.plan?.ids?.length);
   const byId = new Map(data.products.map((p) => [p.id, p]));
@@ -237,7 +260,7 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
         </div>
       )}
 
-      <div class="scroll" ref={scroller}>
+      <div class={`scroll ${editing ? 'editing' : ''}`} ref={scroller}>
       {risks.length > 0 && <DateRisks risks={risks} names={data.recipeNames} trip={week.trip} back={canReturn ? back : null} onReturn={() => act.setShopDate(trip.week, null)} />}
       {groupByAisle(list, data.settings.aisleOrder).map((g) => (
         <section class="aisle" key={g.id} aria-label={g.name}>
@@ -247,12 +270,13 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
               key={x.product.id}
               x={x}
               packs={packsOf(x)}
-              size={sizeFor[x.product.id] ?? x.plan?.pack.size ?? x.product.packSize}
-              setPacks={(n) => setPacksFor({ ...packsFor, [x.product.id]: n })}
+              size={sizeOf(x)}
+              setPacks={(n) => setPacks(x, n)}
               onSize={() => setSizing(x)}
               onBuy={act.buy}
               onOpen={() => open('product', { id: x.product.id })}
               entering={fresh.has(x.product.id)}
+              onRemove={editing ? () => act.editList(x.product, { hide: true, add: null }) : null}
             />
           ))}
         </section>
@@ -277,8 +301,23 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
         <div class="card empty">{session.length ? 'Усе куплено. До наступних закупів!' : check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
       )}
 
-      {planLeft.length > 0 && (
-        <button class="btn-soft finish" onClick={() => setFinishing(true)}>Завершити закупи</button>
+      {hidden.length > 0 && (
+        <>
+          <button class="collapse" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>
+            <span>Не купувати цього тижня · {hidden.length}</span><small>{showHidden ? 'згорнути' : 'показати'}</small>
+          </button>
+          {showHidden && hidden.map((x) => (
+            <div class="mini" key={x.product.id}>
+              <Tile icon={x.product.icon} />
+              <div class="mini-text"><b>{x.product.name}</b><small>прибрано вручну, меню не зміниться</small></div>
+              <button class="link-btn" onClick={() => act.editList(x.product, { hide: null })}>Повернути</button>
+            </div>
+          ))}
+        </>
+      )}
+
+      {!empty && !editing && (
+        <button class="btn-soft finish" onClick={() => setEditing(true)}>Змінити Список</button>
       )}
 
       {notFound.length > 0 && (
@@ -298,7 +337,7 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
         </>
       )}
 
-      {offMenu.length > 0 && (
+      {offMenu.length > 0 && !editing && (
         <>
           <button class="collapse" aria-expanded={showOff} onClick={() => setShowOff(!showOff)}>
             <span>Не в меню цього тижня · {offMenu.length}</span><small>{showOff ? 'згорнути' : 'показати'}</small>
@@ -308,8 +347,8 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
               key={x.product.id}
               x={x}
               packs={packsOf(x)}
-              size={sizeFor[x.product.id] ?? x.plan?.pack.size ?? x.product.packSize}
-              setPacks={(n) => setPacksFor({ ...packsFor, [x.product.id]: n })}
+              size={sizeOf(x)}
+              setPacks={(n) => setPacks(x, n)}
               onSize={() => setSizing(x)}
               onBuy={act.buy}
               onOpen={() => open('product', { id: x.product.id })}
@@ -332,7 +371,16 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
           ))}
         </>
       )}
+      {planLeft.length > 0 && !editing && (
+        <button class="btn-soft finish" onClick={() => setFinishing(true)}>Завершити закупи</button>
+      )}
       </div>
+      {editing && (
+        <div class="edit-bar">
+          <button class="btn-soft" onClick={() => setAdding(true)}><Ico name="plus" size={18} width={2.4} />Додати товар</button>
+          <button class="btn-big mid" onClick={() => setEditing(false)}>Готово</button>
+        </div>
+      )}
       {finishing && (
         <FinishSheet
           items={planLeft}
@@ -340,17 +388,29 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
           onDone={async (ids) => { setFinishing(false); await act.requestStatus(ids, 'missing'); }}
         />
       )}
+      {adding && createPortal(
+        <ProductPicker
+          products={canAdd}
+          title="Що додати до Списку?"
+          onClose={() => setAdding(false)}
+          onPick={async (p) => {
+            setAdding(false);
+            setPacksFor(({ [p.id]: _, ...rest }) => rest);
+            await act.editList(p, { add: true, hide: null });
+          }}
+        />,
+        document.body,
+      )}
       {dating && (
         <ShopDateSheet today={week.today} settings={{ ...data.settings, shop: data.shop }} onPick={act.setShopDate} onClose={() => setDating(false)} />
       )}
       {sizing && (
         <SizeSheet
           x={sizing}
-          size={sizeFor[sizing.product.id] ?? sizing.plan?.pack.size ?? sizing.product.packSize}
+          size={sizeOf(sizing)}
           onClose={() => setSizing(null)}
           onPick={(size) => {
-            const { [sizing.product.id]: _, ...rest } = packsFor;
-            setPacksFor(rest);
+            dropPacks(sizing, size);
             setSizeFor({ ...sizeFor, [sizing.product.id]: size });
             setSizing(null);
           }}
@@ -358,6 +418,7 @@ export function ListScreen({ week, data, pending, sync, account, session, risks 
             const { [sizing.product.id]: _, ...rest } = sizeFor;
             setSizeFor(rest);
             setSizing(null);
+            if (sizing.edit?.size) await dropPacks(sizing, null);
             await act.saveEdit(sizing.product, { packSize: size });
           }}
         />

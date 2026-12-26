@@ -132,7 +132,7 @@ img { display: block; }
 .stepper button.plus { border: 0; background: var(--ink); }
 .stepper span { font-size: 15px; font-weight: 600; min-width: 14px; text-align: center; }
 
-.collapse { border: 0; background: rgba(255, 255, 255, .55); border-radius: 16px; height: 48px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600; color: var(--ink-2); margin-top: 6px; width: 100%; }
+.collapse { flex: none; border: 0; background: rgba(255, 255, 255, .55); border-radius: 16px; height: 48px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600; color: var(--ink-2); margin-top: 6px; width: 100%; }
 .collapse small { font-size: 13px; font-weight: 500; color: var(--muted); }
 .mini { background: rgba(255, 255, 255, .7); border-radius: 16px; padding: 8px 8px 8px 10px; display: flex; align-items: center; gap: 12px; }
 .mini .tile { width: 44px; height: 44px; border-radius: 12px; }
@@ -580,3 +580,9 @@ button:disabled { cursor: default; }
 .shopcal-legend span { display: flex; align-items: center; gap: 7px; }
 .shopcal-legend i.today { width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--ink); }
 .shopcal-legend i.usual { width: 6px; height: 6px; border-radius: 3px; background: var(--accent-ink); }
+
+/* «Змінити Список»: додати чи прибрати на цей тиждень. Кнопки режиму закріплено над навігацією. */
+.edit-bar { position: fixed; left: 0; right: 0; bottom: calc(78px + var(--safe-b)); z-index: 9; max-width: 480px; margin: 0 auto; padding: 18px 16px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: linear-gradient(rgba(247, 241, 227, 0), #F7F1E3 26%); }
+.edit-bar button { height: 52px; border-radius: 16px; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.scroll.editing::after { height: calc(172px + var(--safe-b)); }
+.circle.remove i { border-color: #F0C9BF; background: #FFF3EF; }
