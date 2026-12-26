@@ -51,3 +51,16 @@ export function shopChoice(today, settings) {
     missed: was < today && back >= today ? { week: prev, trip: was, usual: back } : null,
   };
 }
+
+/**
+ * Два тижні для календаря дати закупів: тиждень перед планом і сам тиждень плану (week — понеділок).
+ * Клітинка: { date, day, ok — можна обрати, on — обрана дата, today, usual — звичний день }.
+ */
+export function shopCalendar(week, today, { trip, usual, options }) {
+  const can = new Set(options);
+  const row = (from) => Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(from, i);
+    return { date, day: Number(date.slice(8)), ok: can.has(date), on: date === trip, today: date === today, usual: date === usual };
+  });
+  return [row(addDays(week, -7)), row(week)];
+}

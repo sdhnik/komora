@@ -6,7 +6,7 @@ import { shopDateRow, shopDayRow, shopSettings, SEED_AT } from 'hospoda-core/sho
 import { KOMORA_TABS } from '../src/hospoda.js';
 import { loadAll, saveSettings, saveShopRow, addEvent, saveProduct, pendingCount, _reset } from '../src/db.js';
 import { syncNow } from '../src/sync.js';
-import { shopTrip, shopChoice, mergeShopRows } from '../src/core/shop.js';
+import { shopTrip, shopChoice, shopCalendar, mergeShopRows } from '../src/core/shop.js';
 import { buildWeek, horizon } from '../src/core/model.js';
 import { planUseOf, weekPlanUse, menuWait } from '../src/core/plan.js';
 import { fakeGoogle } from './fakeGoogle.js';
@@ -121,5 +121,23 @@ describe('таблиця', () => {
   it('з двох копій рядка лишається пізніша, чужі рядки settings не беруться', () => {
     const a = { id: 'shoppingDay', value: '6', updatedAt: '2' }; const b = { id: 'shoppingDay', value: '7', updatedAt: '1' };
     expect(mergeShopRows([a], [b, { id: 'generatorMode', value: 'auto' }])).toEqual([a]);
+  });
+});
+
+describe('календар дати закупів', () => {
+  const w = '2026-12-28';
+  const cells = (today, rows = []) => { const c = shopChoice(today, with_(...rows)); return shopCalendar(w, today, c).flat(); };
+  it('два тижні від понеділка; обрати можна лише від сьогодні до понеділка плану', () => {
+    const all = cells('2026-12-25');
+    expect(all).toHaveLength(14);
+    expect([all[0].date, all[13].date]).toEqual(['2026-12-21', '2027-01-03']);
+    expect(all.filter((d) => d.ok).map((d) => d.day)).toEqual([25, 26, 27, 28]);
+    expect(all.filter((d) => d.on || d.usual).map((d) => d.date)).toEqual(['2026-12-27']);
+    expect(all.filter((d) => d.today).map((d) => d.date)).toEqual(['2026-12-25']);
+  });
+  it('перенесена дата: обрано її, а звичний день позначено окремо', () => {
+    const all = cells('2026-12-25', [shopDateRow(w, '2026-12-28', shopSettings([]))]);
+    expect(all.find((d) => d.on).date).toBe('2026-12-28');
+    expect(all.find((d) => d.usual).date).toBe('2026-12-27');
   });
 });
