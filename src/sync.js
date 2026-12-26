@@ -2,13 +2,14 @@
 // Телефон — робоча копія. Спершу локальна черга змін переходить у чергу ядра й відправляється,
 // потім забираємо з таблиці товари, події й журнал готування Печі.
 
-import { assertWritable, readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents, loadProducts, resendFields, loadAll, mergeShop, saveShopRow } from './db.js';
+import { assertWritable, readOutbox, clearOutbox, mergeRemote, getMeta, setMeta, addCookEvents, loadProducts, resendFields, loadAll, mergeShop, saveShopRow, savePlanUse } from './db.js';
 import { parseCooklog } from './core/cooklog.js';
 import { recipeUseOf, normCode } from './core/nutrition.js';
 import { menuUseOf, unlinkedOf } from './core/menu.js';
 import { planUseOf } from './core/plan.js';
 import { AuthNeeded } from 'hospoda-core';
 import { shopSettings, shopDayRow, SEED_AT } from 'hospoda-core/shopping';
+import { shopRowsBehind } from './core/shop.js';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
 const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k] ?? '']));
@@ -145,10 +146,11 @@ export async function handOver(h) {
       if (o.kind === 'event') await h.append('events', { ...o.data, by: 'komora' });
       // Правка наявного товару — лише змінені поля (changed), щоб не стерти записане з іншого пристрою.
       // Новий товар і старі записи черги без changed — повністю.
-      else if (o.kind === 'product') await h.upsert('products', o.changed ? pick(o.data, ['id', 'updatedAt', ...o.changed]) : o.data);
+      else if (o.kind === 'product') await h.upsert('products', o.changed ? pick(o.data, ['id', 'updatedAt', ...o.changed]) : o.data, { base: o.changed ? o.base : undefined });
       // «Не було в магазині» / «Повернути»: лише статус запиту плану Печі. Решту рядка й updatedAt пише Піч,
       // а статус наявного рядка — тільки Комора: так позначка й перерахунок закупів у Печі не перезаписують одне одного.
-      else if (o.kind === 'request') await h.patch('buyRequests', { id: o.data.id }, { status: o.data.status });
+      // Давня позначка (телефон був без зв'язку) не повертає запит, який Піч відтоді скасувала (FAM-056).
+      else if (o.kind === 'request') await h.patch('buyRequests', { id: o.data.id }, { status: o.data.status }, ...(o.base ? [{ base: o.base, at: o.data.updatedAt }] : []));
       // Дата закупів: у черзі ядра перемагає пізніша зміна (updatedAt), хоч який пристрій відправить її останнім.
       else if (o.kind === 'setting') await h.upsert('settings', o.data);
       done.push(o.seq);
@@ -192,7 +194,16 @@ export async function syncNow(h) {
 
   // Спільна дата закупів. Звичного дня в таблиці ще немає — записуємо той, що на цьому телефоні. Спершу читаємо,
   // а час запису найстаріший (SEED_AT), тож дня, обраного на іншому пристрої, він не перекриє.
-  const shop = shopSettings(await mergeShop(res.settings || []));
+  const shopRows = await mergeShop(res.settings || []);
+  const shop = shopSettings(shopRows);
+  // Два пристрої записали дату в ту саму мить, і в таблиці лишилася давніша: відправляємо пізнішу ще раз,
+  // інакше Комора й Піч рахували б закупи на різні дні.
+  const behind = shopRowsBehind(shopRows, res.settings || []);
+  if (behind.length && !(await localQueueState()).held) {
+    for (const row of behind) await saveShopRow(row);
+    await handOver(h);
+    await h.sync();
+  }
   // «Складати меню автоматично» (перемикач у Печі): Список каже, чи чекати на меню, чи складати його на планшеті.
   if (res.settings) await setMeta('autoMenu', String(res.settings.find((r) => String(r.id) === 'generatorMode')?.value ?? '') === 'auto');
   if (!shop.known && !(await localQueueState()).held) {
@@ -206,7 +217,7 @@ export async function syncNow(h) {
   // Меню тижня: товари страв, що стоять на днях «Тижня» в Печі.
   if (res.ingredients && res.recipes) await setMeta('menuUse', menuUseOf(res.recipes, res.ingredients));
   // План тижня з генератора Печі: страви по днях і що докупити під них.
-  if (res.ingredients && res.recipes) await setMeta('planUse', planUseOf(res.recipes, res.ingredients, res.mealPlan || [], res.buyRequests || []));
+  if (res.ingredients && res.recipes) await savePlanUse(planUseOf(res.recipes, res.ingredients, res.mealPlan || [], res.buyRequests || []));
   // Морозилка (пише Піч): що з залишків заморожено — не псується, і Піч ставить його в план першим.
   if (res.freezer) await setMeta('freezer', res.freezer.filter((r) => r.id && r.productId && String(r.status || 'frozen') === 'frozen')
     .map((r) => ({ id: String(r.id), productId: String(r.productId), grams: Number(String(r.grams).replace(',', '.')) || 0, date: String(r.date || '').slice(0, 10) })));
@@ -221,8 +232,9 @@ export async function syncNow(h) {
   const fresh = (res.cooklog || []).filter((r) => r.id && !seen.has(String(r.id))).map(parseCooklog);
   let cookEvents = 0;
   if (fresh.length) {
-    await setMeta('cooklog', known.concat(fresh));
+    // Спершу події (повтор їх не дублює), потім журнал: якщо застосунок закриють посередині, події створить наступний раз.
     cookEvents = await addCookEvents(fresh);
+    await setMeta('cooklog', known.concat(fresh));
     if (cookEvents) { await handOver(h); await h.sync(); }
   }
 

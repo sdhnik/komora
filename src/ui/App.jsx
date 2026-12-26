@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { komoraStorage, onKomoraStorage, migrateIconSet, migrateSpiceIcons, migrateStorage, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, saveShopRow, enqueueAll, getMeta, setMeta, setRequestStatus } from '../db.js';
 import { syncNow, localQueueState } from '../sync.js';
 import { hospoda, AuthNeeded } from '../hospoda.js';
-import { onStorageEvent } from 'hospoda-core';
+import { onStorageEvent, createSyncLoop } from 'hospoda-core';
 import { updateState, onUpdate, applyUpdate } from '../update.js';
 import { noticeOf, heldText } from '../notice.js';
 import { matchIcon, hasIcon, SPICE_ICON_IDS, NEW_ICON_IDS, OLD_GENERIC_ICONS, HOUSEHOLD_ICON_IDS, OLD_HOUSEHOLD_ICONS } from '../core/icons.js';
@@ -53,7 +53,6 @@ export function App() {
   const [sync, setSync] = useState({ status: 'idle', error: null, lastSync: null, eventsTotal: null });
   // Обліковий запис Google і таблиця «Господа»: { email, signedIn, sheetId, pending }.
   const [account, setAccount] = useState({ email: '', signedIn: false, sheetId: '', pending: 0 });
-  const syncing = useRef(false);
   // Оновлення й сумісність (PK-04): плашка «Є нова версія», зміни, що чекають, база лише для читання.
   const [compat, setCompat] = useState({ update: updateState(), storageEvent: '', held: 0, heldReason: '' });
   // База цього пристрою незнайома цій версії: показуємо лише плашку, а не порожній екран.
@@ -88,16 +87,14 @@ export function App() {
   };
 
   // Синхронізація: тиха у фоні; при ручному запуску — з повідомленням.
-  const runSync = async (manual = false) => {
-    if (syncing.current) return;
+  const syncOnce = async (manual = false) => {
     const st = await hospoda.status();
-    if (!st.sheetId) return;
+    if (!st.sheetId) return null;
     if (!st.signedIn) {
       setSync((x) => ({ ...x, status: 'auth', error: 'Потрібно увійти в Google' }));
       setAccount(st);
-      return;
+      return null;
     }
-    syncing.current = true;
     setSync((x) => ({ ...x, status: 'syncing' }));
     try {
       const r = await syncNow(hospoda);
@@ -110,15 +107,21 @@ export function App() {
       if (r) await reload();
       else await refreshPending();
       if (manual) showToast(heldMsg || 'Синхронізовано');
+      return true;
     } catch (err) {
       const auth = err instanceof AuthNeeded;
       setSync((x) => ({ ...x, status: auth ? 'auth' : 'error', error: auth ? 'Потрібно увійти в Google' : err.message }));
       await refreshPending();
       if (manual) showToast(auth ? 'Потрібно увійти в Google' : err.message);
-    } finally {
-      syncing.current = false;
+      return auth ? null : false;
     }
   };
+  // Прохання під час синхронізації чекає на свою чергу, а після помилки спроба повторюється сама (createSyncLoop).
+  const latest = useRef(null);
+  latest.current = syncOnce;
+  const loop = useRef(null);
+  loop.current ||= createSyncLoop({ run: (manual) => latest.current(manual) });
+  const runSync = (manual = false) => loop.current.request(manual);
 
   /** Вхід (лише з дотику) → таблиця «Господа» → усе локальне в чергу, якщо цей пристрій ще не писав у неї. */
   const signIn = async () => {
@@ -154,6 +157,7 @@ export function App() {
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      loop.current.stop();
       stopKeep();
       stopUpdate();
       stopCoreStorage();
@@ -242,7 +246,7 @@ export function App() {
     // code — відсканований у магазині штрихкод: калорії товару тепер з етикетки цієї марки.
     buy: async (p, packs, size, code = null) => {
       const patch = code ? useCode(p, code) : null;
-      if (patch) await saveProduct({ ...p, ...patch });
+      if (patch) await saveProduct({ ...p, ...patch }, { base: p });
       const ev = await addEvent(p.id, 'bought', boughtValue(packs, size, p));
       await reload();
       withUndo(`Куплено: ${p.name}`, ev);
@@ -262,7 +266,7 @@ export function App() {
       withUndo('Залишок уточнено', ev);
     },
     archive: async (p, archived) => {
-      await saveProduct({ ...p, archived });
+      await saveProduct({ ...p, archived }, { base: p });
       if (!archived) await addEvent(p.id, 'added'); // повернений товар вчиться заново
       await reload();
       showToast(archived ? `${p.name}: в архіві` : `${p.name}: повернуто`);
@@ -319,7 +323,7 @@ export function App() {
       for (const { spice, have } of picks) {
         let p = existingSpice(data.products, spice);
         if (!p) p = await saveProduct({ ...spiceProduct(spice), ...(typicalFields({ ...spiceProduct(spice) }) ?? {}) });
-        else if (p.archived) p = await saveProduct({ ...p, archived: false });
+        else if (p.archived) p = await saveProduct({ ...p, archived: false }, { base: p });
         if (have) await addEvent(p.id, 'checked', 'more');
         else { await addEvent(p.id, 'ranOut'); toBuy += 1; }
       }
@@ -333,13 +337,13 @@ export function App() {
     // ---------- етикетки ----------
     // Етикетка з упаковки в руках: з кодом — це марка «зараз удома»; без коду — правка поточних цифр.
     saveLabel: async (p, fields, code = null, { name, packSize } = {}) => {
-      const saved = await saveProduct({ ...p, ...withLabel(p, code, fields, { name, packSize }) });
+      const saved = await saveProduct({ ...p, ...withLabel(p, code, fields, { name, packSize }) }, { base: p });
       await reload();
       return saved;
     },
     // Етикетка іншої марки з картки товару: цифри товару міняються, лише якщо це поточна марка.
     saveCodeLabel: async (p, code, fields, { name, packSize } = {}) => {
-      const saved = await saveProduct({ ...p, ...withLabel(p, code, fields, { name, packSize, makeCurrent: !hasNutrition(p) }) });
+      const saved = await saveProduct({ ...p, ...withLabel(p, code, fields, { name, packSize, makeCurrent: !hasNutrition(p) }) }, { base: p });
       await reload();
       showToast('Збережено');
       return saved;
@@ -347,16 +351,16 @@ export function App() {
     useCode: async (p, code) => {
       const patch = useCode(p, code);
       if (!patch) return p;
-      const saved = await saveProduct({ ...p, ...patch });
+      const saved = await saveProduct({ ...p, ...patch }, { base: p });
       await reload();
       showToast(`Зараз удома: ${labelOf(saved, code)?.name ?? code}`);
       return saved;
     },
     dropCode: async (p, code) => {
       const before = { ...p };
-      await saveProduct({ ...p, ...dropCode(p, code) });
+      const after = await saveProduct({ ...p, ...dropCode(p, code) }, { base: p });
       await reload();
-      showToast('Штрихкод видалено', async () => { clearTimeout(timer.current); setToast(null); await saveProduct(before); await reload(); });
+      showToast('Штрихкод видалено', async () => { clearTimeout(timer.current); setToast(null); await saveProduct(before, { base: after }); await reload(); });
     },
     createFromLabel: async (name, fields, code, off, { packSize } = {}) => {
       const guess = guessProduct(name);
@@ -369,12 +373,12 @@ export function App() {
       return saved;
     },
     undoLabel: async (p, before) => {
-      if (before) await saveProduct(before);
+      if (before) await saveProduct(before, { base: p });
       else await deleteProduct(p.id);
       await reload();
     },
     attachCode: async (p, code, { quiet = false } = {}) => {
-      const saved = await saveProduct({ ...p, barcode: withCode(p, code) });
+      const saved = await saveProduct({ ...p, barcode: withCode(p, code) }, { base: p });
       await reload();
       if (!quiet) showToast(`Штрихкод додано: ${p.name}`);
       return saved;
@@ -382,24 +386,24 @@ export function App() {
     // Код переходить разом з етикеткою своєї марки.
     moveCode: async (from, to, code) => {
       const label = labelOf(from, code);
-      await saveProduct({ ...from, ...dropCode(from, code) });
+      await saveProduct({ ...from, ...dropCode(from, code) }, { base: from });
       const patch = label
         ? withLabel(to, code, { ...label, nutritionSource: from.nutritionSource ?? 'label' }, { name: label.name, packSize: label.packSize, makeCurrent: !hasNutrition(to) })
         : { barcode: withCode(to, code) };
       delete patch.name;
       delete patch.packSize;
-      const saved = await saveProduct({ ...to, ...patch });
+      const saved = await saveProduct({ ...to, ...patch }, { base: to });
       await reload();
       showToast(`Штрихкод перенесено: ${to.name}`);
       return saved;
     },
     acceptTypical: async (pairs) => {
-      for (const [p, f] of pairs) await saveProduct({ ...p, ...f });
+      for (const [p, f] of pairs) await saveProduct({ ...p, ...f }, { base: p });
       await reload();
       showToast(`Заповнено: ${pairs.length}`);
     },
     saveEdit: async (p, fields) => {
-      await saveProduct({ ...p, ...fields });
+      await saveProduct({ ...p, ...fields }, { base: p });
       await reload();
       showToast('Збережено');
     },

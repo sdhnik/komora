@@ -171,19 +171,24 @@ export async function addCookEvents(log) {
 /** Скасування — це теж подія: журнал лише дописується. */
 export const undoEvent = (event) => addEvent(event.productId, 'undone', event.id);
 
-/** Створює або оновлює товар. Новий товар отримує подію `added`. */
-export async function saveProduct(fields, { addedDate } = {}) {
+/**
+ * Створює або оновлює товар. Новий товар отримує подію `added`.
+ * base — товар, яким його бачив екран: записується лише те, що відрізняється від нього, а решта береться з бази.
+ * Так екран, відкритий до синхронізації, не повертає старих значень поверх щойно отриманих.
+ */
+export async function saveProduct(fields, { addedDate, base } = {}) {
   const db = await writable();
   const isNew = !fields.id;
-  const product = { archived: false, ...fields, id: fields.id || uid(), updatedAt: now() };
+  let product = { archived: false, ...fields, id: fields.id || uid(), updatedAt: now() };
   const tx = db.transaction(['products', 'outbox'], 'readwrite');
   const prev = isNew ? null : await tx.objectStore('products').get(product.id);
+  if (prev && base) product = { ...prev, ...Object.fromEntries(changedFields(base, product).map((k) => [k, product[k]])), updatedAt: product.updatedAt };
   // У таблицю йдуть лише змінені поля: стара копія товару на цьому пристрої не стирає того,
   // що інший пристрій уже записав (калорії з телефона, коли комп'ютер міняє іконку).
   const changed = prev ? changedFields(prev, product) : null;
   await Promise.all([
     tx.objectStore('products').put(product),
-    tx.objectStore('outbox').add({ kind: 'product', data: product, ...(changed ? { changed } : {}) }),
+    tx.objectStore('outbox').add({ kind: 'product', data: product, ...(changed ? { changed, base: valuesOf(prev, changed) } : {}) }),
     tx.done,
   ]);
   if (isNew) await addEvent(product.id, 'added', null, addedDate);
@@ -191,6 +196,9 @@ export async function saveProduct(fields, { addedDate } = {}) {
 }
 
 const same = (a, b) => (a === null || a === undefined ? '' : String(a)) === (b === null || b === undefined ? '' : String(b));
+
+/** Значення полів до зміни: за ними ядро бачить, чи не змінив їх тим часом інший пристрій. */
+const valuesOf = (p, keys) => Object.fromEntries(keys.map((k) => [k, p[k] ?? '']));
 
 /** Поля, якими товар відрізняється від попередньої версії (без updatedAt). */
 export function changedFields(prev, next) {
@@ -303,9 +311,21 @@ export async function setRequestStatus(ids, status) {
   const updatedAt = now();
   await Promise.all([
     meta.put(markRequests(planUse, ids, status), 'planUse'),
-    ...ids.map((id) => tx.objectStore('outbox').add({ kind: 'request', data: { id, status, updatedAt } })),
+    ...ids.map((id) => tx.objectStore('outbox').add({ kind: 'request', data: { id, status, updatedAt }, base: { status: status === 'missing' ? 'open' : 'missing' } })),
     tx.done,
   ]);
+}
+
+/**
+ * План тижня, щойно прочитаний з таблиці. Позначки «Не було», поставлені під час читання, ще в черзі,
+ * тож у прочитаному їх немає — накладаємо їх, щоб вони не зникали з екрана.
+ */
+export async function savePlanUse(planUse) {
+  const db = await writable();
+  const tx = db.transaction(['meta', 'outbox'], 'readwrite');
+  const queued = (await tx.objectStore('outbox').getAll()).filter((o) => o.kind === 'request' && o.data?.id);
+  await tx.objectStore('meta').put(queued.reduce((p, o) => markRequests(p, [o.data.id], o.data.status), planUse), 'planUse');
+  await tx.done;
 }
 
 /** Черга синхронізації. */

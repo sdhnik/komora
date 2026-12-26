@@ -1,7 +1,7 @@
 // Коли найближчі закупи: одне правило з Піччю й автоменю — у ядрі (hospoda-core/shopping).
 // Звичний день і разові дати тижнів лежать у вкладці settings; тут — їхня копія на телефоні (meta 'shopRows').
 
-import { shopSettings, nextTrip, tripFor, usualTrip, shopDatesOf, SHOP_DAY_ID, SHOP_DATE_PREFIX } from 'hospoda-core/shopping';
+import { shopSettings, nextTrip, tripFor, usualTrip, shopDatesOf, SHOP_DAY_ID, SHOP_DATE_PREFIX, SEED_AT } from 'hospoda-core/shopping';
 import { addDays } from './dates.js';
 
 const isShop = (id) => id === SHOP_DAY_ID || id.startsWith(SHOP_DATE_PREFIX);
@@ -16,6 +16,12 @@ export function mergeShopRows(...lists) {
     if (!byId.has(id) || byId.get(id).updatedAt < row.updatedAt) byId.set(id, row);
   }
   return [...byId.values()];
+}
+
+/** Рядки телефона, пізніші за ті самі рядки в таблиці (або відсутні там): таблиця відстала. SEED_AT — не вибір людини. */
+export function shopRowsBehind(local, remote) {
+  const there = new Map(mergeShopRows(remote).map((r) => [r.id, r.updatedAt]));
+  return local.filter((r) => r.updatedAt > SEED_AT && r.updatedAt > (there.get(r.id) ?? ''));
 }
 
 /** settings Комори → правило закупів: спільне (settings.shop) або лише звичний день цього телефона. */
